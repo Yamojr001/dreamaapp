@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dreama_app/domain/drid/decimal_math.dart';
 import 'package:dreama_app/domain/drid/glucose_unit.dart';
 import 'package:dreama_app/domain/drid/ogtt_interpreter.dart';
 import 'package:dreama_app/domain/drid/rule_set.dart';
@@ -8,106 +9,107 @@ import 'package:dreama_app/domain/drid/scoring_engine.dart';
 import 'package:dreama_app/domain/drid/screening_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-String _contractsPath(String relative) {
-  final envRoot = Platform.environment['DREAMA_CONTRACTS_DIR'];
-  final root = envRoot ?? '../dreama-contracts';
-  return '$root/$relative';
-}
+const _lockedReasons = {'diagnostic_range', 'classic_symptoms', 'sudden_onset', 'symptoms'};
 
 Map<String, dynamic> _loadJson(String relative) {
-  final file = File(_contractsPath(relative));
+  final root = Platform.environment['DREAMA_CONTRACTS_DIR'] ?? '../dreama-contracts';
+  final file = File('$root/$relative');
   if (!file.existsSync()) {
     throw StateError('Missing dreama-contracts file: ${file.absolute.path}');
   }
   return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
 }
 
+DateTime _parseIsoDate(String raw) {
+  final p = raw.split('-').map(int.parse).toList();
+  return DateTime.utc(p[0], p[1], p[2]);
+}
+
 void main() {
-  late RuleSet rules;
-  late ScoringEngine engine;
-  late OgttInterpreter ogtt;
+  final rules = RuleSet.fromJson(_loadJson('rules/drid-2.0.0.json'));
+  final engine = ScoringEngine(rules);
+  final OgttInterpreter ogtt = rules.ogttInterpreter;
+  final fixtures = _loadJson('fixtures/drid-golden-fixtures.json');
 
-  setUpAll(() {
-    rules = RuleSet.fromJson(_loadJson('rules/drid-2.0.0.json'));
-    engine = ScoringEngine(rules);
-    ogtt = rules.ogttInterpreter;
-  });
-
-  group('Golden: GlucoseUnit', () {
-    final suite = _loadJson('fixtures/units/glucose_units.json');
-    for (final raw in suite['cases'] as List) {
-      final c = raw as Map<String, dynamic>;
-      test(c['name'] as String, () {
-        final val = (c['value'] as num).toDouble();
-        final detected = GlucoseUnit.detect(val).name;
-        expect(detected, equals(c['expect_detect']));
-
-        final unit = GlucoseUnit.parseUnit(c['unit'] as String)!;
-        final mgdl = GlucoseUnit.toMgdl(val, unit);
-        expect(mgdl, closeTo((c['expect_mgdl'] as num).toDouble(), 0.0001));
-        expect(GlucoseUnit.plausible(mgdl), equals(c['expect_plausible']));
-      });
-    }
-  });
-
-  group('Golden: OgttInterpreter', () {
-    final suite = _loadJson('fixtures/ogtt/ogtt_cases.json');
-    for (final raw in suite['cases'] as List) {
+  group('Golden: screening_cases (117)', () {
+    for (final raw in fixtures['screening_cases'] as List) {
       final c = raw as Map<String, dynamic>;
       final exp = c['expect'] as Map<String, dynamic>;
       test(c['name'] as String, () {
-        final res = ogtt.evaluate(
-          fastingMgdl: (c['fasting_mgdl'] as num).toDouble(),
-          twoHourMgdl: (c['two_hour_mgdl'] as num?)?.toDouble(),
-          elapsedMinutes: (c['elapsed_minutes'] as num?)?.toInt(),
-          baselineSource: c['baseline_source'] as String?,
-          secondSource: c['second_source'] as String?,
-        );
-        expect(res.fasting.wireValue, equals(exp['fasting']));
-        expect(res.twoHour?.wireValue, equals(exp['two_hour']));
-        expect(res.overall?.wireValue, equals(exp['overall']));
-        expect(res.late, equals(exp['late']));
-        expect(res.indicativeOnly, equals(exp['indicative_only']));
-        expect(res.baselineStopAlert, equals(exp['baseline_stop']));
+        final input = ScreeningInput.fromJson(c['input'] as Map<String, dynamic>);
+        final res = engine.evaluate(input, _parseIsoDate(c['today'] as String));
+
+        expect(res.kind, equals(exp['kind']));
+        if (exp['kind'] == 'alert') {
+          expect(res.alertType, equals(exp['alert_type']));
+        } else if (exp['kind'] == 'referral') {
+          expect(res.reason, equals(exp['reason']));
+        } else if (exp['kind'] == 'result') {
+          expect(res.score, equals((exp['score'] as num).toInt()));
+          expect(res.tierName, equals(exp['tier']));
+          expect(res.confidence, equals(exp['confidence']));
+          final filtered = res.reasons.where(_lockedReasons.contains).toList();
+          expect(filtered, equals((exp['reasons'] as List).cast<String>()));
+        }
       });
     }
   });
 
-  for (final fixturePath in [
-    'fixtures/screening/gates_and_alerts.json',
-    'fixtures/screening/overrides_and_symptoms.json',
-  ]) {
-    group('Golden: $fixturePath', () {
-      final suite = _loadJson(fixturePath);
-      final today = DateTime.parse(suite['today'] as String);
-      for (final raw in suite['cases'] as List) {
-        final c = raw as Map<String, dynamic>;
-        final exp = c['expect'] as Map<String, dynamic>;
-        test(c['name'] as String, () {
-          final input = ScreeningInput.fromJson(c['input'] as Map<String, dynamic>);
-          final res = engine.evaluate(input, today);
+  group('Golden: ogtt_cases (22)', () {
+    for (final raw in fixtures['ogtt_cases'] as List) {
+      final c = raw as Map<String, dynamic>;
+      final inp = c['input'] as Map<String, dynamic>;
+      final exp = c['expect'] as Map<String, dynamic>;
+      test(c['name'] as String, () {
+        final res = ogtt.evaluateValues(
+          baselineValue: inp['baseline_value'] as Object,
+          baselineUnit: GlucoseUnit.parseUnit(inp['baseline_unit'] as String)!,
+          secondValue: inp['second_value'] as Object?,
+          secondUnit: GlucoseUnit.parseUnit(inp['second_unit'] as String?),
+          minutesAfterDrink: (inp['minutes_after_drink'] as num?)?.toInt(),
+        );
+        expect(res.stop, equals(exp['stop']));
+        if (exp['stop'] == null) {
+          expect(res.fasting?.wireValue, equals(exp['fasting_category']));
+          expect(res.twoHour?.wireValue, equals(exp['two_hour_category']));
+          expect(res.overall?.wireValue, equals(exp['overall']));
+          expect(res.late, equals(exp['late']));
+        }
+      });
+    }
+  });
 
-          expect(res.kind, equals(exp['kind']));
-          if (exp.containsKey('alert_type')) expect(res.alertType, equals(exp['alert_type']));
-          if (exp.containsKey('referral_type')) expect(res.referralType, equals(exp['referral_type']));
-          if (exp.containsKey('tier')) expect(res.tierName, equals(exp['tier']));
-          if (exp.containsKey('score')) {
-            if (exp['score'] == null) {
-              expect(res.score, isNull);
-            } else {
-              expect(res.score, closeTo((exp['score'] as num).toDouble(), 0.0001));
-            }
-          }
-          if (exp.containsKey('confidence')) expect(res.confidence, equals(exp['confidence']));
-          if (exp.containsKey('next_step_key')) expect(res.nextStepKey, equals(exp['next_step_key']));
-          for (final r in ((exp['reasons_include'] as List?) ?? const []).cast<String>()) {
-            expect(res.reasons, contains(r));
-          }
-          for (final r in ((exp['reasons_exclude'] as List?) ?? const []).cast<String>()) {
-            expect(res.reasons, isNot(contains(r)));
-          }
-        });
+  group('Golden: unit_detect, convert, plausible, bmi (45)', () {
+    test('unit_detect_cases (12)', () {
+      for (final raw in fixtures['unit_detect_cases'] as List) {
+        final c = raw as Map<String, dynamic>;
+        expect(GlucoseUnit.detect(c['value'] as num).name, equals(c['expect']));
       }
     });
-  }
+
+    test('convert_cases (19)', () {
+      for (final raw in fixtures['convert_cases'] as List) {
+        final c = raw as Map<String, dynamic>;
+        final unit = GlucoseUnit.parseUnit(c['unit'] as String)!;
+        expect(GlucoseUnit.toMgdl(c['value'] as Object, unit), equals((c['expect_mgdl'] as num).toInt()));
+      }
+    });
+
+    test('plausible_cases (4)', () {
+      for (final raw in fixtures['plausible_cases'] as List) {
+        final c = raw as Map<String, dynamic>;
+        expect(GlucoseUnit.plausible((c['mgdl'] as num).toInt()), equals(c['expect']));
+      }
+    });
+
+    test('bmi_cases (10)', () {
+      for (final raw in fixtures['bmi_cases'] as List) {
+        final c = raw as Map<String, dynamic>;
+        expect(
+          DecimalMath.bmiTenths(c['weight_kg'] as Object, (c['height_cm'] as num).toInt()),
+          equals((c['expect_bmi_tenths'] as num).toInt()),
+        );
+      }
+    });
+  });
 }

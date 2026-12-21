@@ -66,7 +66,7 @@ class _DreamaWelcomeScreenState extends State<DreamaWelcomeScreen> {
                       builder: (_) => const ScreeningResultScreen(
                         result: ScreeningResult(
                           kind: 'result',
-                          score: 62.0,
+                          score: 62,
                           tierIndex: 2,
                           tierName: 'High',
                           confidence: 'Medium',

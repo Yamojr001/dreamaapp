@@ -1,4 +1,6 @@
-// Pure Dart — ZERO package:flutter imports allowed in lib/domain/drid/.
+// Pure Dart — zero Flutter UI imports.
+
+import 'glucose_unit.dart';
 
 enum OgttCategory {
   normal(0, 'normal'),
@@ -12,112 +14,120 @@ enum OgttCategory {
 
 class OgttEvaluation {
   const OgttEvaluation({
+    required this.stop,
     required this.fasting,
     required this.twoHour,
     required this.overall,
     required this.late,
     required this.indicativeOnly,
-    required this.baselineStopAlert,
   });
 
-  final OgttCategory fasting;
+  final String? stop; // 'low' | 'high' | null
+  final OgttCategory? fasting;
   final OgttCategory? twoHour;
   final OgttCategory? overall;
   final bool late;
   final bool indicativeOnly;
-  final String? baselineStopAlert; // 'hypoglycemia' | 'severe_hyperglycemia' | null
 }
 
 class OgttInterpreter {
   const OgttInterpreter({
-    this.fastingPrediabetes = 100.0,
-    this.fastingDiabetes = 126.0,
-    this.twoHourPrediabetes = 140.0,
-    this.twoHourDiabetes = 200.0,
-    this.lateThresholdMinutes = 10,
-    this.baselineStopLow = 70.0,
-    this.baselineStopHigh = 250.0,
+    this.fastingPrediabetes = 100,
+    this.fastingDiabetes = 126,
+    this.twoHourPrediabetes = 140,
+    this.twoHourDiabetes = 200,
+    this.lateAfterMinutes = 130,
+    this.baselineStopLow = 70,
+    this.baselineStopHigh = 250,
   });
 
-  final double fastingPrediabetes;
-  final double fastingDiabetes;
-  final double twoHourPrediabetes;
-  final double twoHourDiabetes;
-  final int lateThresholdMinutes;
-  final double baselineStopLow;
-  final double baselineStopHigh;
+  final int fastingPrediabetes;
+  final int fastingDiabetes;
+  final int twoHourPrediabetes;
+  final int twoHourDiabetes;
+  final int lateAfterMinutes;
+  final int baselineStopLow;
+  final int baselineStopHigh;
 
   factory OgttInterpreter.fromRulesMap(Map<String, dynamic> ogtt) {
-    final fasting = (ogtt['fasting'] as List).map((e) => (e as num).toDouble()).toList();
-    final twoHour = (ogtt['two_hour'] as List).map((e) => (e as num).toDouble()).toList();
+    final fasting = (ogtt['fasting'] as List).map((e) => (e as num).toInt()).toList();
+    final twoHour = (ogtt['two_hour'] as List).map((e) => (e as num).toInt()).toList();
     return OgttInterpreter(
       fastingPrediabetes: fasting[0],
       fastingDiabetes: fasting[1],
       twoHourPrediabetes: twoHour[0],
       twoHourDiabetes: twoHour[1],
-      lateThresholdMinutes: (ogtt['late_minutes'] as num).toInt(),
-      baselineStopLow: (ogtt['baseline_stop_low_mgdl'] as num?)?.toDouble() ?? 70.0,
-      baselineStopHigh: (ogtt['baseline_stop_high_mgdl'] as num?)?.toDouble() ?? 250.0,
+      lateAfterMinutes: (ogtt['late_after_minutes'] as num?)?.toInt() ?? (120 + ((ogtt['late_minutes'] as num?)?.toInt() ?? 10)),
+      baselineStopLow: (ogtt['baseline_stop_low_mgdl'] as num?)?.toInt() ?? 70,
+      baselineStopHigh: (ogtt['baseline_stop_high_mgdl'] as num?)?.toInt() ?? 250,
     );
   }
 
-  String? baselineStopAlert(double fastingMgdl) {
-    if (fastingMgdl < baselineStopLow) return 'hypoglycemia';
-    if (fastingMgdl > baselineStopHigh) return 'severe_hyperglycemia';
+  String? baselineStop(int fastingMgdl) {
+    if (fastingMgdl < baselineStopLow) return 'low';
+    if (fastingMgdl > baselineStopHigh) return 'high';
     return null;
   }
 
-  OgttCategory fasting(double mgdl) {
+  OgttCategory fasting(int mgdl) {
     if (mgdl >= fastingDiabetes) return OgttCategory.diabetes;
     if (mgdl >= fastingPrediabetes) return OgttCategory.prediabetes;
     return OgttCategory.normal;
   }
 
-  OgttCategory twoHour(double mgdl) {
+  OgttCategory twoHour(int mgdl) {
     if (mgdl >= twoHourDiabetes) return OgttCategory.diabetes;
     if (mgdl >= twoHourPrediabetes) return OgttCategory.prediabetes;
     return OgttCategory.normal;
   }
 
-  OgttCategory overall(double fastingMgdl, double twoHourMgdl) {
-    final a = fasting(fastingMgdl);
-    final b = twoHour(twoHourMgdl);
-    return a.severity >= b.severity ? a : b;
-  }
+  bool isLate(int minutesAfterDrink) => minutesAfterDrink > lateAfterMinutes;
 
-  bool isLate(int elapsedMinutes) {
-    return elapsedMinutes > (120 + lateThresholdMinutes);
-  }
-
-  OgttEvaluation evaluate({
-    required double fastingMgdl,
-    double? twoHourMgdl,
-    int? elapsedMinutes,
+  OgttEvaluation evaluateValues({
+    required Object baselineValue,
+    required GlucoseUnitType baselineUnit,
+    Object? secondValue,
+    GlucoseUnitType? secondUnit,
+    int? minutesAfterDrink,
     String? baselineSource,
     String? secondSource,
   }) {
-    final fCat = fasting(fastingMgdl);
-    final stop = baselineStopAlert(fastingMgdl);
+    final b = GlucoseUnit.toMgdl(baselineValue, baselineUnit);
+    final stop = baselineStop(b);
     final indicative = baselineSource == 'meter' || secondSource == 'meter';
-    if (stop != null || twoHourMgdl == null) {
+    if (stop != null) {
       return OgttEvaluation(
+        stop: stop,
+        fasting: null,
+        twoHour: null,
+        overall: null,
+        late: false,
+        indicativeOnly: indicative,
+      );
+    }
+
+    final fCat = fasting(b);
+    if (secondValue == null || secondUnit == null) {
+      return OgttEvaluation(
+        stop: null,
         fasting: fCat,
         twoHour: null,
         overall: null,
         late: false,
         indicativeOnly: indicative,
-        baselineStopAlert: stop,
       );
     }
-    final tCat = twoHour(twoHourMgdl);
-    final oCat = fCat.severity >= tCat.severity ? fCat : tCat;
+
+    final t = GlucoseUnit.toMgdl(secondValue, secondUnit);
+    final hCat = twoHour(t);
+    final oCat = fCat.severity >= hCat.severity ? fCat : hCat;
     return OgttEvaluation(
+      stop: null,
       fasting: fCat,
-      twoHour: tCat,
+      twoHour: hCat,
       overall: oCat,
-      late: elapsedMinutes != null ? isLate(elapsedMinutes) : false,
+      late: minutesAfterDrink != null ? isLate(minutesAfterDrink) : false,
       indicativeOnly: indicative,
-      baselineStopAlert: null,
     );
   }
 }

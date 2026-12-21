@@ -61,7 +61,7 @@ class ScreeningResultScreen extends StatelessWidget {
     if (result.kind == 'alert') {
       return _buildAlertScreen(context);
     }
-    if (result.kind == 'referral' && result.referralType == 'pregnancy') {
+    if (result.kind == 'referral' && result.reason == 'pregnancy') {
       return _buildPregnancyReferral(context);
     }
     return _buildScoredResult(context);
@@ -197,7 +197,7 @@ class ScreeningResultScreen extends StatelessWidget {
   Widget _buildScoredResult(BuildContext context) {
     final isProvisional = result.source == 'device';
     final tier = result.tierName ?? 'Low';
-    final scoreLabel = result.score != null ? 'Score ${result.score!.round()} of 100' : 'Score unavailable';
+    final scoreLabel = result.score != null ? 'Score ${result.score} of 100' : 'Score unavailable';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Your result')),

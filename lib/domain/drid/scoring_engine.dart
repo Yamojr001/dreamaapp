@@ -1,5 +1,6 @@
-// Pure Dart — ZERO package:flutter imports allowed in lib/domain/drid/.
+// Pure Dart — zero Flutter UI imports.
 
+import 'decimal_math.dart';
 import 'rule_set.dart';
 import 'screening_models.dart';
 
@@ -25,13 +26,15 @@ class ScoringEngine {
       return ScreeningResult.alert('emergency', v, source: source);
     }
 
-    // 3. Glucose alerts (before pregnancy referral!)
-    final g = input.glucoseMgdl();
-    if (g != null && g < rules.lowAlertMgdl) {
-      return ScreeningResult.alert('hypoglycemia', v, source: source);
-    }
-    if (g != null && g > rules.highAlertMgdl) {
-      return ScreeningResult.alert('severe_hyperglycemia', v, source: source);
+    // 3. Glucose alerts (whole rounded mg/dL, before pregnancy referral)
+    final gMg = input.glucoseMgdl();
+    if (gMg != null) {
+      if (gMg < rules.lowAlertMgdl) {
+        return ScreeningResult.alert('hypoglycemia', v, source: source);
+      }
+      if (gMg > rules.highAlertMgdl) {
+        return ScreeningResult.alert('severe_hyperglycemia', v, source: source);
+      }
     }
 
     // 4. Pregnancy referral (no score)
@@ -39,57 +42,75 @@ class ScoringEngine {
       return ScreeningResult.referral('pregnancy', 'speak_to_clinic_pregnancy', v, source: source);
     }
 
-    // 5. Weighted float score over answered items only
+    // 5. Pure-integer weighted score over answered items only
     final subs = rules.subscores(input);
-    final answered = <String, double>{};
+    final answered = <String, int>{};
     subs.forEach((k, val) {
       if (val != null) answered[k] = val;
     });
 
-    double top = 0.0;
-    double bottom = 0.0;
-    answered.forEach((key, subScore) {
-      final w = rules.weights[key] ?? 0.0;
-      top += w * subScore;
-      bottom += w;
+    var totalWeight = 0;
+    var weightedSum = 0;
+    answered.forEach((key, s10) {
+      final w = rules.weights[key] ?? 0;
+      totalWeight += w;
+      weightedSum += w * s10;
     });
 
-    final double? score = bottom > 0.0 ? (100.0 * top / bottom) : null;
+    final int? score = totalWeight > 0 ? DecimalMath.weightedScore(weightedSum, totalWeight) : null;
     var tier = score == null ? 0 : rules.tierFor(score);
-    final reasons = rules.reasonsFor(answered);
+    final reasons = <String>[];
 
-    // 6. Diagnostic override
-    final inDiag = input.inDiagnosticRange(
-      fastingThreshold: rules.diagnosticFastingMgdl,
-      hba1cThreshold: rules.diagnosticHba1cPercent,
-    );
-    if (inDiag && !input.readingUncertain()) {
+    // 6. Diagnostic override (regardless of lab age; HbA1c never uncertain)
+    final uncertain = input.glucoseUncertain();
+    final a1c10 = input.hba1cTenths();
+    final inRange = (gMg != null && gMg >= rules.diagnosticFastingMgdl && !uncertain) ||
+        (a1c10 != null && a1c10 >= rules.diagnosticHba1cTenths) ||
+        (input.ogttOverall == rules.diagnosticOgttOverall);
+
+    if (inRange) {
       if (tier < rules.diagnosticMinTier) tier = rules.diagnosticMinTier;
       reasons.add('diagnostic_range');
     }
 
-    // 7. Symptom escalation (+ provisional sudden_onset rule)
-    final classicCount = input.classicSymptoms
+    // 7. Symptom escalation
+    final c = input.classicSymptoms
         .where((s) => rules.classicSymptomsCatalog.contains(s))
         .toSet()
         .length;
+    final k = input.supportingSymptoms.toSet().length;
     String? overrideNextStep;
 
-    if (classicCount >= 2) {
+    if (c >= 2) {
       if (tier < 2) tier = 2;
       reasons.add('classic_symptoms');
-      if (input.suddenOnset == true && classicCount >= rules.suddenOnsetMinClassic) {
+      if (input.suddenOnset == true && c >= rules.suddenOnsetMinClassic) {
         tier = rules.suddenOnsetTier;
         reasons.add('sudden_onset');
         overrideNextStep = rules.suddenOnsetNextStepKey;
       }
-    } else if (classicCount == 1 || input.supportingSymptoms.length >= 2) {
+    } else if (c == 1 || k >= 2) {
       tier = (tier + 1).clamp(0, 3);
       reasons.add('symptoms');
     }
 
     // 8. Confidence
-    final confidence = _confidence(input, answered, today);
+    var labOk = false;
+    if (input.labDate != null && (gMg != null || a1c10 != null)) {
+      final todayUtc = DateTime.utc(today.year, today.month, today.day);
+      final labUtc = DateTime.utc(input.labDate!.year, input.labDate!.month, input.labDate!.day);
+      final days = todayUtc.difference(labUtc).inDays;
+      final valueOk = a1c10 != null || (gMg != null && !uncertain);
+      labOk = days >= 0 && days <= rules.labMaxAgeDays && valueOk;
+    }
+
+    final n = answered.length;
+    final confidence = (labOk && n >= rules.highConfMinAnswered)
+        ? 'High'
+        : ((n >= rules.mediumConfMinAnswered || (labOk && n >= rules.mediumConfWithLabMinAnswered))
+            ? 'Medium'
+            : 'Low');
+
     final tierRule = rules.tierRule(tier);
 
     return ScreeningResult(
@@ -103,11 +124,5 @@ class ScoringEngine {
       engineVersion: v,
       source: source,
     );
-  }
-
-  String _confidence(ScreeningInput input, Map<String, double> answered, DateTime today) {
-    if (input.hasRecentLab(today, rules.labMaxAgeDays)) return 'High';
-    if (answered.length >= rules.mediumMinAnsweredItems) return 'Medium';
-    return 'Low';
   }
 }

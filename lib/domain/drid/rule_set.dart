@@ -1,5 +1,6 @@
-// Pure Dart — ZERO package:flutter imports allowed in lib/domain/drid/.
+// Pure Dart — zero Flutter UI imports.
 
+import 'decimal_math.dart';
 import 'ogtt_interpreter.dart';
 import 'screening_models.dart';
 
@@ -12,7 +13,7 @@ class TierRule {
   });
 
   final int tier;
-  final double max;
+  final int max;
   final String name;
   final String nextStepKey;
 }
@@ -25,43 +26,49 @@ class RuleSet {
     required this.lowAlertMgdl,
     required this.highAlertMgdl,
     required this.diagnosticFastingMgdl,
-    required this.diagnosticHba1cPercent,
+    required this.diagnosticHba1cTenths,
+    required this.diagnosticOgttOverall,
     required this.diagnosticMinTier,
     required this.labMaxAgeDays,
-    required this.mediumMinAnsweredItems,
+    required this.highConfMinAnswered,
+    required this.mediumConfMinAnswered,
+    required this.mediumConfWithLabMinAnswered,
     required this.classicSymptomsCatalog,
     required this.suddenOnsetMinClassic,
     required this.suddenOnsetTier,
     required this.suddenOnsetNextStepKey,
-    required this.subscoreSpecs,
+    required this.subscoresS10,
     required this.ogttInterpreter,
   });
 
   final String version;
-  final Map<String, double> weights;
+  final Map<String, int> weights;
   final List<TierRule> tiers;
-  final double lowAlertMgdl;
-  final double highAlertMgdl;
-  final double diagnosticFastingMgdl;
-  final double diagnosticHba1cPercent;
+  final int lowAlertMgdl;
+  final int highAlertMgdl;
+  final int diagnosticFastingMgdl;
+  final int diagnosticHba1cTenths;
+  final String diagnosticOgttOverall;
   final int diagnosticMinTier;
   final int labMaxAgeDays;
-  final int mediumMinAnsweredItems;
+  final int highConfMinAnswered;
+  final int mediumConfMinAnswered;
+  final int mediumConfWithLabMinAnswered;
   final Set<String> classicSymptomsCatalog;
   final int suddenOnsetMinClassic;
   final int suddenOnsetTier;
   final String suddenOnsetNextStepKey;
-  final Map<String, dynamic> subscoreSpecs;
+  final Map<String, dynamic> subscoresS10;
   final OgttInterpreter ogttInterpreter;
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
     final weightsRaw = json['weights'] as Map<String, dynamic>;
-    final weights = weightsRaw.map((k, v) => MapEntry(k, (v as num).toDouble()));
+    final weights = weightsRaw.map((k, v) => MapEntry(k, (v as num).toInt()));
     final tiersList = (json['tiers'] as List).asMap().entries.map((entry) {
       final m = entry.value as Map<String, dynamic>;
       return TierRule(
         tier: (m['tier'] as num?)?.toInt() ?? entry.key,
-        max: (m['max'] as num).toDouble(),
+        max: (m['max'] as num).toInt(),
         name: m['name'] as String,
         nextStepKey: (m['next_step_key'] as String?) ?? '',
       );
@@ -76,88 +83,99 @@ class RuleSet {
       version: json['version'] as String,
       weights: weights,
       tiers: tiersList,
-      lowAlertMgdl: (alerts['low_mgdl'] as num).toDouble(),
-      highAlertMgdl: (alerts['high_mgdl'] as num).toDouble(),
-      diagnosticFastingMgdl: (diag['fasting_glucose_mgdl'] as num?)?.toDouble() ?? 126.0,
-      diagnosticHba1cPercent: (diag['hba1c_percent'] as num?)?.toDouble() ?? 6.5,
+      lowAlertMgdl: (alerts['low_mgdl'] as num).toInt(),
+      highAlertMgdl: (alerts['high_mgdl'] as num).toInt(),
+      diagnosticFastingMgdl: (diag['fasting_glucose_mgdl'] as num?)?.toInt() ?? 126,
+      diagnosticHba1cTenths: (diag['hba1c_tenths'] as num?)?.toInt() ?? 65,
+      diagnosticOgttOverall: (diag['ogtt_overall'] as String?) ?? 'diabetes',
       diagnosticMinTier: (diag['min_tier'] as num?)?.toInt() ?? 2,
       labMaxAgeDays: (json['lab_max_age_days'] as num?)?.toInt() ?? 90,
-      mediumMinAnsweredItems: (conf['medium_min_answered_items'] as num?)?.toInt() ?? 5,
+      highConfMinAnswered: (conf['high_min_answered'] as num?)?.toInt() ?? 5,
+      mediumConfMinAnswered: (conf['medium_min_answered'] as num?)?.toInt() ?? 5,
+      mediumConfWithLabMinAnswered: (conf['medium_with_lab_min_answered'] as num?)?.toInt() ?? 3,
       classicSymptomsCatalog: ((json['classic_symptoms'] as List?) ?? const ['urination', 'thirst', 'weight_loss', 'hunger'])
           .cast<String>()
           .toSet(),
       suddenOnsetMinClassic: (sudden['min_classic'] as num?)?.toInt() ?? 2,
       suddenOnsetTier: (sudden['tier'] as num?)?.toInt() ?? 3,
       suddenOnsetNextStepKey: (sudden['next_step_key'] as String?) ?? 'see_doctor_24_48h',
-      subscoreSpecs: (json['subscores'] as Map<String, dynamic>?) ?? const {},
+      subscoresS10: (json['subscores_s10'] as Map<String, dynamic>?) ?? const {},
       ogttInterpreter: OgttInterpreter.fromRulesMap(json['ogtt'] as Map<String, dynamic>),
     );
   }
 
-  /// Evaluates sub-scores purely from the rules JSON table.
-  /// Never reads collect-only fields (cardio_history, state, lga).
-  Map<String, double?> subscores(ScreeningInput input) {
-    final result = <String, double?>{};
-    for (final entry in subscoreSpecs.entries) {
-      final key = entry.key;
-      final spec = entry.value;
-      if (spec is! Map<String, dynamic>) continue;
-      if (spec['status'] == 'PENDING_DRID_V2_SPEC') continue;
+  /// Sub-scores in integer tenths (0, 3, 5, 7, 10) or null. Matches drid_reference.py exactly.
+  Map<String, int?> subscores(ScreeningInput input) {
+    final cfg = subscoresS10;
+    final s = <String, int?>{};
 
-      if (key == 'prior_high_glucose' && spec['type'] == 'enum') {
-        final map = spec['map'] as Map<String, dynamic>;
-        final raw = input.priorHighGlucose;
-        result[key] = raw != null && map.containsKey(raw) ? (map[raw] as num?)?.toDouble() : null;
-      } else if (spec['type'] == 'enum') {
-        final map = spec['map'] as Map<String, dynamic>;
-        final raw = _enumValueFor(key, input);
-        result[key] = raw != null && map.containsKey(raw) ? (map[raw] as num?)?.toDouble() : null;
-      } else if (spec['type'] == 'bands') {
-        final numeric = _numericValueFor(key, input);
-        result[key] = numeric == null ? null : _evalBands(numeric, spec['bands'] as List);
+    // 1. Glucose
+    final cand = <int>[];
+    final gMg = input.glucoseMgdl();
+    if (gMg != null) {
+      cand.add(_evalThresholds(gMg, (cfg['glucose'] as Map)['fasting_mgdl'] as List));
+    }
+    final a1c10 = input.hba1cTenths();
+    if (a1c10 != null) {
+      cand.add(_evalThresholds(a1c10, (cfg['glucose'] as Map)['hba1c_tenths'] as List));
+    }
+    s['glucose'] = cand.isEmpty ? null : cand.reduce((a, b) => a > b ? a : b);
+
+    // 2. Body
+    final body = <int>[];
+    if (input.heightCm != null && input.weightKg != null) {
+      final b = DecimalMath.bmiTenths(input.weightKg!, input.heightCm!);
+      body.add(_evalThresholds(b, (cfg['body'] as Map)['bmi_tenths'] as List));
+    }
+    if (input.waistCm != null) {
+      final wCfg = (cfg['body'] as Map)['waist_cm'] as Map;
+      final thr = input.sex == 'male' ? (wCfg['male_gte'] as num).toInt() : (wCfg['female_gte'] as num).toInt();
+      final wRounded = DecimalMath.roundHalfUpScaled(input.waistCm!, 0);
+      body.add(wRounded >= thr ? (wCfg['high_s10'] as num).toInt() : (wCfg['low_s10'] as num).toInt());
+    }
+    s['body'] = body.isEmpty ? null : body.reduce((a, b) => a > b ? a : b);
+
+    // 3. Family
+    s['family'] = _evalEnum(input.familyHistory, cfg['family'] as Map);
+
+    // 4. Age
+    s['age'] = input.ageYears != null ? _evalThresholds(input.ageYears!, cfg['age'] as List) : null;
+
+    // 5. Blood pressure
+    final bpCfg = cfg['bp'] as Map;
+    if (input.onBpMedication == true) {
+      s['bp'] = (bpCfg['on_medication_s10'] as num).toInt();
+    } else if (input.systolic != null && input.diastolic != null) {
+      if (input.systolic! >= (bpCfg['high_systolic_gte'] as num).toInt() ||
+          input.diastolic! >= (bpCfg['high_diastolic_gte'] as num).toInt()) {
+        s['bp'] = (bpCfg['high_s10'] as num).toInt();
+      } else if (input.systolic! >= (bpCfg['elevated_systolic_gte'] as num).toInt()) {
+        s['bp'] = (bpCfg['elevated_s10'] as num).toInt();
+      } else {
+        s['bp'] = (bpCfg['normal_s10'] as num).toInt();
       }
+    } else {
+      s['bp'] = null;
     }
-    return result;
+
+    // 6. Activity
+    s['activity'] = _evalEnum(input.activityBand, cfg['activity'] as Map);
+
+    // 7. Female history
+    if (input.sex == 'female' && input.femaleHistory != null) {
+      final fMap = cfg['female_hx'] as Map;
+      s['female_hx'] = (fMap[input.femaleHistory! ? 'yes' : 'no'] as num).toInt();
+    } else {
+      s['female_hx'] = null;
+    }
+
+    // 8. Prior high glucose
+    s['prior_high_glucose'] = _evalEnum(input.priorHighGlucose, cfg['prior_high_glucose'] as Map);
+
+    return s;
   }
 
-  String? _enumValueFor(String key, ScreeningInput input) {
-    switch (key) {
-      case 'family':
-        return input.familyHistory;
-      case 'activity':
-        return input.activityBand;
-      case 'female_hx':
-        if (input.sex != 'female' || input.femaleHistory == null) return null;
-        return input.femaleHistory! ? 'yes' : 'no';
-      default:
-        return null;
-    }
-  }
-
-  double? _numericValueFor(String key, ScreeningInput input) {
-    switch (key) {
-      case 'age':
-        return input.ageYears?.toDouble();
-      case 'glucose':
-        return input.readingUncertain() ? null : input.glucoseMgdl();
-      default:
-        return null;
-    }
-  }
-
-  double? _evalBands(double value, List bands) {
-    for (final raw in bands) {
-      final band = raw as Map<String, dynamic>;
-      final minVal = (band['min'] as num?)?.toDouble();
-      final maxVal = (band['max'] as num?)?.toDouble();
-      final geMin = minVal == null || value >= minVal;
-      final leMax = maxVal == null || value <= maxVal;
-      if (geMin && leMax) return (band['score'] as num).toDouble();
-    }
-    return null;
-  }
-
-  int tierFor(double score) {
+  int tierFor(int score) {
     for (final t in tiers) {
       if (score <= t.max) return t.tier;
     }
@@ -168,18 +186,21 @@ class RuleSet {
     return tiers.firstWhere((t) => t.tier == tierIndex, orElse: () => tiers.last);
   }
 
-  List<String> reasonsFor(Map<String, double> answered) {
-    final out = <String>[];
-    for (final entry in answered.entries) {
-      final spec = subscoreSpecs[entry.key];
-      if (spec is Map<String, dynamic>) {
-        final threshold = (spec['reason_threshold'] as num?)?.toDouble() ?? 0.5;
-        final reasonKey = spec['reason_key'] as String?;
-        if (reasonKey != null && entry.value >= threshold) {
-          out.add(reasonKey);
-        }
+  int _evalThresholds(int value, List bands) {
+    for (final raw in bands) {
+      final band = raw as Map;
+      if (band.containsKey('lt') && value < (band['lt'] as num).toInt()) {
+        return (band['s10'] as num).toInt();
+      }
+      if (band.containsKey('gte') && value >= (band['gte'] as num).toInt()) {
+        return (band['s10'] as num).toInt();
       }
     }
-    return out;
+    return ((bands.last as Map)['s10'] as num).toInt();
+  }
+
+  int? _evalEnum(String? val, Map map) {
+    if (val == null || !map.containsKey(val) || map[val] == null) return null;
+    return (map[val] as num).toInt();
   }
 }
