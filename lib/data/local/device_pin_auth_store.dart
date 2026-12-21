@@ -20,13 +20,15 @@ class PersistedDeviceAuth {
   const PersistedDeviceAuth({
     required this.session,
     required this.hasPin,
+    this.biometricEnabled = false,
   });
 
   final AuthSession session;
   final bool hasPin;
+  final bool biometricEnabled;
 }
 
-/// Persists device login session and salted SHA-256 quick re-login PIN in [DreamaKeyStore].
+/// Persists device login session, biometric preference, and salted SHA-256 quick re-login PIN in [DreamaKeyStore].
 /// Never stores a plaintext PIN; locks out after 5 failed attempts and requires full re-login.
 class DevicePinAuthStore {
   DevicePinAuthStore(this._keyStore);
@@ -36,6 +38,7 @@ class DevicePinAuthStore {
   static const _pinSaltKey = 'dreama_device_pin_salt_v1';
   static const _pinHashKey = 'dreama_device_pin_hash_v1';
   static const _pinAttemptsKey = 'dreama_device_pin_attempts_v1';
+  static const _biometricEnabledKey = 'dreama_biometric_enabled_v1';
   static const int maxAttempts = 5;
 
   final DreamaKeyStore _keyStore;
@@ -60,9 +63,11 @@ class DevicePinAuthStore {
       final map = jsonDecode(userRaw) as Map<String, dynamic>;
       final user = UserProfile.fromJson(map);
       final pinHash = await _keyStore.read(_pinHashKey);
+      final bio = (await _keyStore.read(_biometricEnabledKey)) == 'true';
       return PersistedDeviceAuth(
         session: AuthSession(token: token, user: user),
         hasPin: pinHash != null && pinHash.isNotEmpty,
+        biometricEnabled: bio,
       );
     } catch (_) {
       return null;
@@ -72,6 +77,14 @@ class DevicePinAuthStore {
   Future<bool> hasPin() async {
     final hash = await _keyStore.read(_pinHashKey);
     return hash != null && hash.isNotEmpty;
+  }
+
+  Future<bool> isBiometricEnabled() async {
+    return (await _keyStore.read(_biometricEnabledKey)) == 'true';
+  }
+
+  Future<void> setBiometricEnabled(bool enabled) async {
+    await _keyStore.write(_biometricEnabledKey, enabled ? 'true' : 'false');
   }
 
   Future<void> setPin(String pin) async {
@@ -125,6 +138,7 @@ class DevicePinAuthStore {
   Future<void> clearAll() async {
     await _keyStore.delete(_tokenKey);
     await _keyStore.delete(_userKey);
+    await _keyStore.delete(_biometricEnabledKey);
     await clearPin();
   }
 

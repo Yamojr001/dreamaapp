@@ -97,6 +97,8 @@ class ToggleableNetworkApi implements DreamaApi {
     required double value,
     required String unit,
     required String context,
+    String readingSource = 'meter',
+    List<String> contextChips = const [],
     required DateTime loggedAt,
   }) async {
     if (offline) throw const DreamaApiException('Offline', isNetworkError: true);
@@ -202,7 +204,63 @@ class ToggleableNetworkApi implements DreamaApi {
   Future<void> logout(String token) async {}
 
   @override
-  Future<void> recordConsent(String token, {required String policyVersion}) async {}
+  Future<void> recordConsent(
+    String token, {
+    required String policyVersion,
+    String consentType = 'platform_terms',
+    bool accepted = true,
+  }) async {}
+
+  @override
+  Future<ChangeEventRecord?> getPendingChangeEvent(String token) async => null;
+
+  @override
+  Future<({ChangeEventRecord event, String closingMessageKey, bool hasActiveDoctorShare})> respondChangeEvent(
+    String token,
+    int id, {
+    required Map<String, dynamic> answers,
+    String? note,
+    int? responseSeconds,
+  }) async =>
+      throw const DreamaApiException('Offline', isNetworkError: true);
+
+  @override
+  Future<void> snoozeChangeEvent(String token, int id) async {}
+
+  @override
+  Future<void> dismissChangeEvent(String token, int id, {bool turnOff = false}) async {}
+
+  @override
+  Future<LifeEventRecord> createLifeEvent(
+    String token, {
+    required String category,
+    required String key,
+    required String startedOn,
+    String? note,
+  }) async =>
+      throw const DreamaApiException('Offline', isNetworkError: true);
+
+  @override
+  Future<PatientInsightsData> getInsights(String token) async => const PatientInsightsData();
+
+  @override
+  Future<List<DoctorShareRecord>> listShares(String token) async => const [];
+
+  @override
+  Future<CreatedShareCode> createShare(
+    String token, {
+    required Map<String, bool> scope,
+    required int durationDays,
+    required bool allowExport,
+    required bool notifyBigChanges,
+  }) async =>
+      throw const DreamaApiException('Offline', isNetworkError: true);
+
+  @override
+  Future<void> revokeShare(String token, int id) async {}
+
+  @override
+  Future<List<ShareActivityItem>> getShareActivity(String token, int id) async => const [];
 
   @override
   Future<UserProfile> getProfile(String token) async => const UserProfile(id: 1, email: 'a@b.com');
@@ -216,6 +274,7 @@ class ToggleableNetworkApi implements DreamaApi {
     String? language,
     String? state,
     String? lga,
+    bool? checkinsEnabled,
   }) async =>
       const UserProfile(id: 1, email: 'a@b.com');
 

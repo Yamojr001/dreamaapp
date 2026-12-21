@@ -35,7 +35,12 @@ abstract class DreamaApi {
     required String password,
   });
   Future<void> logout(String token);
-  Future<void> recordConsent(String token, {required String policyVersion});
+  Future<void> recordConsent(
+    String token, {
+    required String policyVersion,
+    String consentType = 'platform_terms',
+    bool accepted = true,
+  });
   Future<Map<String, dynamic>> getCurrentRules();
   Future<ScreeningRecord> createScreening(String token, ScreeningInput input);
   Future<List<SyncScreeningOutcome>> syncScreenings(String token, List<SyncScreeningPayload> items);
@@ -45,9 +50,39 @@ abstract class DreamaApi {
     required double value,
     required String unit,
     required String context,
+    String readingSource = 'meter',
+    List<String> contextChips = const [],
     required DateTime loggedAt,
   });
   Future<List<GlucoseLogEntry>> listGlucoseLogs(String token);
+  Future<ChangeEventRecord?> getPendingChangeEvent(String token);
+  Future<({ChangeEventRecord event, String closingMessageKey, bool hasActiveDoctorShare})> respondChangeEvent(
+    String token,
+    int id, {
+    required Map<String, dynamic> answers,
+    String? note,
+    int? responseSeconds,
+  });
+  Future<void> snoozeChangeEvent(String token, int id);
+  Future<void> dismissChangeEvent(String token, int id, {bool turnOff = false});
+  Future<LifeEventRecord> createLifeEvent(
+    String token, {
+    required String category,
+    required String key,
+    required String startedOn,
+    String? note,
+  });
+  Future<PatientInsightsData> getInsights(String token);
+  Future<List<DoctorShareRecord>> listShares(String token);
+  Future<CreatedShareCode> createShare(
+    String token, {
+    required Map<String, bool> scope,
+    required int durationDays,
+    required bool allowExport,
+    required bool notifyBigChanges,
+  });
+  Future<void> revokeShare(String token, int id);
+  Future<List<ShareActivityItem>> getShareActivity(String token, int id);
   Future<List<OgttRecord>> listOgtt(String token);
   Future<OgttRecord> startOgtt(
     String token, {
@@ -83,6 +118,7 @@ abstract class DreamaApi {
     String? language,
     String? state,
     String? lga,
+    bool? checkinsEnabled,
   });
   Future<Map<String, dynamic>> exportMyData(String token);
   Future<String> deleteAccount(String token);
@@ -279,11 +315,20 @@ class DioDreamaApiClient implements DreamaApi {
   }
 
   @override
-  Future<void> recordConsent(String token, {required String policyVersion}) async {
+  Future<void> recordConsent(
+    String token, {
+    required String policyVersion,
+    String consentType = 'platform_terms',
+    bool accepted = true,
+  }) async {
     try {
       await _dio.post<Map<String, dynamic>>(
         '/consents',
-        data: {'policy_version': policyVersion, 'accepted': true},
+        data: {
+          'policy_version': policyVersion,
+          'consent_type': consentType,
+          'accepted': accepted,
+        },
         options: _auth(token),
       );
     } on DioException catch (e) {
@@ -352,6 +397,8 @@ class DioDreamaApiClient implements DreamaApi {
     required double value,
     required String unit,
     required String context,
+    String readingSource = 'meter',
+    List<String> contextChips = const [],
     required DateTime loggedAt,
   }) async {
     try {
@@ -361,11 +408,167 @@ class DioDreamaApiClient implements DreamaApi {
           'value': value,
           'unit': unit,
           'context': context,
+          'reading_source': readingSource,
+          if (contextChips.isNotEmpty) 'context_chips': contextChips,
           'logged_at': loggedAt.toUtc().toIso8601String(),
         },
         options: _auth(token),
       );
       return GlucoseLogEntry.fromApiJson(_unwrapObject(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<ChangeEventRecord?> getPendingChangeEvent(String token) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/change-events/pending', options: _auth(token));
+      final raw = res.data?['data'];
+      if (raw is Map<String, dynamic>) {
+        return ChangeEventRecord.fromJson(raw);
+      }
+      return null;
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<({ChangeEventRecord event, String closingMessageKey, bool hasActiveDoctorShare})> respondChangeEvent(
+    String token,
+    int id, {
+    required Map<String, dynamic> answers,
+    String? note,
+    int? responseSeconds,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/change-events/$id/respond',
+        data: {
+          'answers': answers,
+          if (note != null && note.isNotEmpty) 'note': note,
+          'response_seconds': ?responseSeconds,
+        },
+        options: _auth(token),
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      return (
+        event: ChangeEventRecord.fromJson((data['event'] as Map<String, dynamic>?) ?? const {}),
+        closingMessageKey: (data['closing_message_key'] as String?) ?? 'default_added_to_history',
+        hasActiveDoctorShare: data['has_active_doctor_share'] == true,
+      );
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<void> snoozeChangeEvent(String token, int id) async {
+    try {
+      await _dio.post<void>('/change-events/$id/snooze', options: _auth(token));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<void> dismissChangeEvent(String token, int id, {bool turnOff = false}) async {
+    try {
+      await _dio.post<void>(
+        '/change-events/$id/dismiss',
+        data: {'turn_off': turnOff},
+        options: _auth(token),
+      );
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<LifeEventRecord> createLifeEvent(
+    String token, {
+    required String category,
+    required String key,
+    required String startedOn,
+    String? note,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/life-events',
+        data: {
+          'category': category,
+          'key': key,
+          'started_on': startedOn,
+          if (note != null && note.isNotEmpty) 'note': note,
+        },
+        options: _auth(token),
+      );
+      return LifeEventRecord.fromJson(res.data ?? const {});
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<PatientInsightsData> getInsights(String token) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/insights', options: _auth(token));
+      return PatientInsightsData.fromJson(res.data ?? const {});
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<List<DoctorShareRecord>> listShares(String token) async {
+    try {
+      final res = await _dio.get<dynamic>('/shares', options: _auth(token));
+      return _unwrapList(res.data).map(DoctorShareRecord.fromJson).toList();
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<CreatedShareCode> createShare(
+    String token, {
+    required Map<String, bool> scope,
+    required int durationDays,
+    required bool allowExport,
+    required bool notifyBigChanges,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/shares',
+        data: {
+          'scope': scope,
+          'duration_days': durationDays,
+          'allow_export': allowExport,
+          'notify_big_changes': notifyBigChanges,
+        },
+        options: _auth(token),
+      );
+      return CreatedShareCode.fromJson(res.data ?? const {});
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<void> revokeShare(String token, int id) async {
+    try {
+      await _dio.delete<void>('/shares/$id', options: _auth(token));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<List<ShareActivityItem>> getShareActivity(String token, int id) async {
+    try {
+      final res = await _dio.get<dynamic>('/shares/$id/activity', options: _auth(token));
+      return _unwrapList(res.data).map(ShareActivityItem.fromJson).toList();
     } on DioException catch (e) {
       throw _mapError(e);
     }
@@ -519,6 +722,7 @@ class DioDreamaApiClient implements DreamaApi {
     String? language,
     String? state,
     String? lga,
+    bool? checkinsEnabled,
   }) async {
     try {
       final body = <String, dynamic>{};
@@ -528,6 +732,7 @@ class DioDreamaApiClient implements DreamaApi {
       if (language != null) body['language'] = language;
       if (state != null) body['state'] = state;
       if (lga != null) body['lga'] = lga;
+      if (checkinsEnabled != null) body['checkins_enabled'] = checkinsEnabled;
       final res = await _dio.patch<Map<String, dynamic>>(
         '/me',
         data: body,

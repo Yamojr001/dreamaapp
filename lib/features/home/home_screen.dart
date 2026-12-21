@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
+import '../changes/my_changes_screen.dart';
+import '../changes/share_with_doctor_screen.dart';
 import '../monitoring/monitoring_home_screen.dart';
 import '../screening/screening_result_screen.dart';
 import '../shared/app_providers.dart';
@@ -244,6 +246,38 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: DreamaSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('home_something_changed_button'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MyChangesScreen(openLogFormOnStart: true),
+                      ),
+                    );
+                  },
+                  child: Text(s.somethingChangedCta),
+                ),
+              ),
+              const SizedBox(width: DreamaSpacing.sm),
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('home_share_doctor_button'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ShareWithDoctorScreen(),
+                      ),
+                    );
+                  },
+                  child: Text(s.shareDoctorTitle),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: DreamaSpacing.sm),
           OutlinedButton(
             onPressed: () => ref.read(sessionProvider.notifier).setMonitoringMode(true),
             child: Text(s.switchToMonitoring),

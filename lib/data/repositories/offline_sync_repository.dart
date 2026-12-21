@@ -265,6 +265,8 @@ class OfflineSyncRepository {
     required double value,
     required String unit,
     required String context,
+    String readingSource = 'meter',
+    List<String> contextChips = const [],
     required DateTime loggedAt,
   }) async {
     final localId = _uuid.v4();
@@ -275,6 +277,8 @@ class OfflineSyncRepository {
           value: value,
           unit: unit,
           context: context,
+          readingSource: readingSource,
+          contextChips: contextChips,
           loggedAt: loggedAt,
         );
         await db.upsertGlucoseLog(

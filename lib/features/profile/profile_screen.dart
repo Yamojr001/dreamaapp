@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
 import '../../data/reference/nigeria_locations.dart';
+import '../changes/share_with_doctor_screen.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
 
@@ -451,13 +452,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   onPressed: _savingPin ? null : _savePin,
                   child: Text(s.savePinCta),
                 ),
-                if (session.hasDevicePin) ...[
+                if (session.hasDevicePin || session.canUseBiometricUnlock) ...[
                   const SizedBox(height: DreamaSpacing.sm),
                   OutlinedButton(
                     key: const Key('profile_lock_now_button'),
                     onPressed: () => ref.read(sessionProvider.notifier).lockWithPin(),
                     child: Text(s.lockNowCta),
                   ),
+                ],
+                if (session.hasDevicePin) ...[
                   const SizedBox(height: DreamaSpacing.sm),
                   TextButton(
                     key: const Key('profile_remove_pin_button'),
@@ -465,6 +468,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     child: Text(s.removePinCta),
                   ),
                 ],
+                const Divider(height: 24),
+                Text(s.biometricTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                const SizedBox(height: DreamaSpacing.xs),
+                if (session.biometricReady)
+                  SwitchListTile(
+                    key: const Key('profile_biometric_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.biometricDesc, style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText)),
+                    value: session.biometricEnabled,
+                    onChanged: (v) async {
+                      final ok = await ref.read(sessionProvider.notifier).setBiometricEnabled(
+                            v,
+                            reason: s.biometricReason,
+                          );
+                      if (!ok && mounted) {
+                        setState(() => _error = s.biometricFailed);
+                      }
+                    },
+                  )
+                else
+                  Text(
+                    s.biometricUnavailable,
+                    style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText),
+                  ),
+                const SizedBox(height: DreamaSpacing.xs),
+                Text(
+                  s.inactivityPolicyNote,
+                  style: const TextStyle(fontSize: 12, color: DreamaColors.mutedText),
+                ),
               ],
             ),
           ),
@@ -580,6 +612,54 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 );
               },
+            ),
+          ),
+        ),
+        const SizedBox(height: DreamaSpacing.lg),
+        // Change Check-ins & Context Survey Consent + Doctor Share
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(DreamaSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.checkinsSettingTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                const SizedBox(height: DreamaSpacing.xs),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.myChangesTitle, style: const TextStyle(fontSize: 14)),
+                  value: user?.checkinsEnabled ?? true,
+                  onChanged: (v) async {
+                    try {
+                      await ref.read(sessionProvider.notifier).updateProfile(checkinsEnabled: v);
+                    } catch (e) {
+                      if (mounted) setState(() => _error = e.toString());
+                    }
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.contextConsentTitle, style: const TextStyle(fontSize: 14)),
+                  value: user?.contextSurveyConsented ?? false,
+                  onChanged: (v) async {
+                    try {
+                      await ref.read(sessionProvider.notifier).recordContextConsent(accepted: v);
+                    } catch (e) {
+                      if (mounted) setState(() => _error = e.toString());
+                    }
+                  },
+                ),
+                const SizedBox(height: DreamaSpacing.sm),
+                OutlinedButton(
+                  key: const Key('profile_share_doctor_button'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const ShareWithDoctorScreen()),
+                    );
+                  },
+                  child: Text(s.shareDoctorTitle),
+                ),
+              ],
             ),
           ),
         ),

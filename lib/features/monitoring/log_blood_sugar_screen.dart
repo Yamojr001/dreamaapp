@@ -19,6 +19,8 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
   GlucoseUnitDetection? _detected;
   GlucoseUnitType? _confirmedUnit;
   String _context = 'fasting';
+  String _readingSource = 'meter';
+  final Set<String> _contextChips = {};
   bool _saving = false;
   String? _error;
 
@@ -92,6 +94,8 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
             value: val,
             unit: unitStr,
             context: _context,
+            readingSource: _readingSource,
+            contextChips: _contextChips.toList(),
             loggedAt: ref.read(clockProvider)().toUtc(),
           );
       if (!mounted) return;
@@ -199,6 +203,50 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
               ),
               const SizedBox(height: DreamaSpacing.sm),
             ],
+            const SizedBox(height: DreamaSpacing.lg),
+            DreamaFieldLabel(s.readingSourceQ),
+            Row(
+              children: [
+                Expanded(
+                  child: DreamaOptionTile(
+                    label: s.sourceMeter,
+                    selected: _readingSource == 'meter',
+                    onTap: () => setState(() => _readingSource = 'meter'),
+                  ),
+                ),
+                const SizedBox(width: DreamaSpacing.sm),
+                Expanded(
+                  child: DreamaOptionTile(
+                    label: s.sourceLab,
+                    selected: _readingSource == 'laboratory',
+                    onTap: () => setState(() => _readingSource = 'laboratory'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: DreamaSpacing.lg),
+            DreamaFieldLabel(s.readingChipsLabel),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final chip in const ['new_meter', 'not_fasted', 'ill_today', 'stressed', 'travelled'])
+                  FilterChip(
+                    key: Key('glucose_chip_$chip'),
+                    label: Text(s.chipLabel(chip)),
+                    selected: _contextChips.contains(chip),
+                    onSelected: (selected) {
+                      setState(() {
+                        if (selected) {
+                          _contextChips.add(chip);
+                        } else {
+                          _contextChips.remove(chip);
+                        }
+                      });
+                    },
+                  ),
+              ],
+            ),
             if (_error != null) ...[
               const SizedBox(height: DreamaSpacing.lg),
               DreamaErrorBanner(message: _error!),

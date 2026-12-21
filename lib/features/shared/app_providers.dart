@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/dreama_strings.dart';
 import '../../core/notifications/ogtt_notification_service.dart';
+import '../../core/security/biometric_auth_service.dart';
 import '../../data/local/device_pin_auth_store.dart';
 import '../../data/local/dreama_crypto.dart';
 import '../../data/local/dreama_database.dart';
@@ -15,6 +16,19 @@ import '../../domain/drid/scoring_engine.dart';
 
 /// Injectable clock for deterministic timer & rule-age testing.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Inactivity auto-lock duration (default: 5 minutes; overridable in tests).
+final inactivityLockDurationProvider = Provider<Duration>((ref) => const Duration(minutes: 5));
+
+/// Device biometric authentication service (Face ID / Fingerprint via local_auth; overridable in tests).
+final biometricAuthServiceProvider = Provider<BiometricAuthService>(
+  (ref) => LocalAuthBiometricService(),
+);
+
+/// Hardware & enrollment biometric capability check.
+final biometricCapabilityProvider = FutureProvider<BiometricCapability>(
+  (ref) => ref.watch(biometricAuthServiceProvider).checkCapability(),
+);
 
 /// Active API client — defaults to live Laravel v1 API via Dio; overridable in tests.
 final dreamaApiProvider = Provider<DreamaApi>((ref) => DioDreamaApiClient());
@@ -109,7 +123,12 @@ class DreamaSessionState {
     this.token,
     this.user,
     this.hasDevicePin = false,
+    this.biometricEnabled = false,
+    this.biometricReady = false,
+    this.biometricHasFace = false,
+    this.biometricHasFingerprint = false,
     this.pinLocked = false,
+    this.lockedByInactivity = false,
     this.monitoringMode = false,
     this.screenings = const [],
     this.glucoseLogs = const [],
@@ -127,7 +146,12 @@ class DreamaSessionState {
   final String? token;
   final UserProfile? user;
   final bool hasDevicePin;
+  final bool biometricEnabled;
+  final bool biometricReady;
+  final bool biometricHasFace;
+  final bool biometricHasFingerprint;
   final bool pinLocked;
+  final bool lockedByInactivity;
   final bool monitoringMode;
   final List<ScreeningRecord> screenings;
   final List<GlucoseLogEntry> glucoseLogs;
@@ -142,6 +166,7 @@ class DreamaSessionState {
   final String? syncError;
 
   bool get isSignedIn => token != null && token!.isNotEmpty && user != null;
+  bool get canUseBiometricUnlock => biometricEnabled && biometricReady;
 
   ScreeningRecord? get latestScreening => screenings.isEmpty ? null : screenings.first;
   GlucoseLogEntry? get latestGlucoseLog => glucoseLogs.isEmpty ? null : glucoseLogs.first;
@@ -157,7 +182,12 @@ class DreamaSessionState {
     String? token,
     UserProfile? user,
     bool? hasDevicePin,
+    bool? biometricEnabled,
+    bool? biometricReady,
+    bool? biometricHasFace,
+    bool? biometricHasFingerprint,
     bool? pinLocked,
+    bool? lockedByInactivity,
     bool? monitoringMode,
     List<ScreeningRecord>? screenings,
     List<GlucoseLogEntry>? glucoseLogs,
@@ -179,7 +209,12 @@ class DreamaSessionState {
         token: token ?? this.token,
         user: user ?? this.user,
         hasDevicePin: hasDevicePin ?? this.hasDevicePin,
+        biometricEnabled: biometricEnabled ?? this.biometricEnabled,
+        biometricReady: biometricReady ?? this.biometricReady,
+        biometricHasFace: biometricHasFace ?? this.biometricHasFace,
+        biometricHasFingerprint: biometricHasFingerprint ?? this.biometricHasFingerprint,
         pinLocked: pinLocked ?? this.pinLocked,
+        lockedByInactivity: lockedByInactivity ?? this.lockedByInactivity,
         monitoringMode: monitoringMode ?? this.monitoringMode,
         screenings: screenings ?? this.screenings,
         glucoseLogs: glucoseLogs ?? this.glucoseLogs,
@@ -202,23 +237,57 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
 
   DreamaApi get _api => _ref.read(dreamaApiProvider);
   DevicePinAuthStore get _pinStore => _ref.read(devicePinAuthStoreProvider);
+  BiometricAuthService get _biometrics => _ref.read(biometricAuthServiceProvider);
   OfflineSyncRepository get _syncRepo => _ref.read(offlineSyncRepositoryProvider);
   RulesCacheRepository get _rulesCache => _ref.read(rulesCacheRepositoryProvider);
   OgttRepository get _ogttRepo => _ref.read(ogttRepositoryProvider);
 
   /// Hydrates an existing signed-in device session from secure storage.
-  /// If a quick re-login PIN is set on this device, marks [pinLocked] = true.
+  /// If a quick re-login PIN or Biometric unlock is set on this device, marks [pinLocked] = true.
   Future<void> hydratePersistedSession() async {
-    if (state.isSignedIn) return;
+    final cap = await _biometrics.checkCapability();
+    if (!mounted) return;
+    if (state.isSignedIn) {
+      state = state.copyWith(
+        biometricReady: cap.isReady,
+        biometricHasFace: cap.hasFace,
+        biometricHasFingerprint: cap.hasFingerprint,
+      );
+      return;
+    }
     final persisted = await _pinStore.loadPersistedAuth();
-    if (persisted == null) return;
+    if (!mounted) return;
+    if (persisted == null) {
+      state = state.copyWith(
+        biometricReady: cap.isReady,
+        biometricHasFace: cap.hasFace,
+        biometricHasFingerprint: cap.hasFingerprint,
+      );
+      return;
+    }
+    final bioActive = persisted.biometricEnabled && cap.isReady;
     state = state.copyWith(
       token: persisted.session.token,
       user: persisted.session.user,
       hasDevicePin: persisted.hasPin,
-      pinLocked: persisted.hasPin,
+      biometricEnabled: persisted.biometricEnabled,
+      biometricReady: cap.isReady,
+      biometricHasFace: cap.hasFace,
+      biometricHasFingerprint: cap.hasFingerprint,
+      pinLocked: persisted.hasPin || bioActive,
+      lockedByInactivity: false,
     );
     _ref.read(languageProvider.notifier).state = persisted.session.user.language;
+  }
+
+  Future<void> refreshBiometricCapability() async {
+    final cap = await _biometrics.checkCapability();
+    if (!mounted) return;
+    state = state.copyWith(
+      biometricReady: cap.isReady,
+      biometricHasFace: cap.hasFace,
+      biometricHasFingerprint: cap.hasFingerprint,
+    );
   }
 
   void setAuthenticated(AuthSession session) {
@@ -226,11 +295,22 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       token: session.token,
       user: session.user,
       pinLocked: false,
+      lockedByInactivity: false,
     );
     _ref.read(languageProvider.notifier).state = session.user.language;
     _pinStore.saveSession(session).then((_) async {
       final hasPin = await _pinStore.hasPin();
-      if (mounted) state = state.copyWith(hasDevicePin: hasPin);
+      final bioEnabled = await _pinStore.isBiometricEnabled();
+      final cap = await _biometrics.checkCapability();
+      if (mounted) {
+        state = state.copyWith(
+          hasDevicePin: hasPin,
+          biometricEnabled: bioEnabled,
+          biometricReady: cap.isReady,
+          biometricHasFace: cap.hasFace,
+          biometricHasFingerprint: cap.hasFingerprint,
+        );
+      }
     }).catchError((_) {});
   }
 
@@ -239,28 +319,76 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     if (state.token != null && state.user != null) {
       await _pinStore.saveSession(AuthSession(token: state.token!, user: state.user!));
     }
-    state = state.copyWith(hasDevicePin: true, pinLocked: false);
+    state = state.copyWith(hasDevicePin: true, pinLocked: false, lockedByInactivity: false);
   }
 
   Future<void> removeDevicePin() async {
     await _pinStore.clearPin();
-    state = state.copyWith(hasDevicePin: false, pinLocked: false);
+    state = state.copyWith(hasDevicePin: false, pinLocked: false, lockedByInactivity: false);
+  }
+
+  /// Enables or disables Face ID / Fingerprint unlock (verifies hardware + live biometric prompt before enabling).
+  Future<bool> setBiometricEnabled(bool enabled, {required String reason}) async {
+    if (!enabled) {
+      await _pinStore.setBiometricEnabled(false);
+      state = state.copyWith(biometricEnabled: false);
+      return true;
+    }
+    final cap = await _biometrics.checkCapability();
+    if (!cap.isReady) {
+      state = state.copyWith(biometricReady: false, biometricEnabled: false);
+      return false;
+    }
+    final ok = await _biometrics.authenticate(reason: reason);
+    if (!ok) return false;
+    await _pinStore.setBiometricEnabled(true);
+    if (state.token != null && state.user != null) {
+      await _pinStore.saveSession(AuthSession(token: state.token!, user: state.user!));
+    }
+    state = state.copyWith(
+      biometricEnabled: true,
+      biometricReady: true,
+      biometricHasFace: cap.hasFace,
+      biometricHasFingerprint: cap.hasFingerprint,
+    );
+    return true;
+  }
+
+  Future<bool> unlockWithBiometrics({required String reason}) async {
+    if (!state.canUseBiometricUnlock) return false;
+    final ok = await _biometrics.authenticate(reason: reason);
+    if (ok && mounted) {
+      state = state.copyWith(pinLocked: false, lockedByInactivity: false);
+    }
+    return ok;
   }
 
   void lockWithPin() {
-    if (state.isSignedIn && state.hasDevicePin) {
-      state = state.copyWith(pinLocked: true);
+    if (state.isSignedIn && (state.hasDevicePin || state.canUseBiometricUnlock)) {
+      state = state.copyWith(pinLocked: true, lockedByInactivity: false);
+    }
+  }
+
+  /// Automatically locks any signed-in session after 5 minutes of inactivity.
+  /// User can unlock via Biometric, PIN, Password + OTP, or Email OTP.
+  void lockForInactivity() {
+    if (state.isSignedIn && !state.pinLocked) {
+      state = state.copyWith(pinLocked: true, lockedByInactivity: true);
     }
   }
 
   Future<PinVerifyResult> unlockWithPin(String pin) async {
     final result = await _pinStore.verifyPin(pin);
     if (result.ok) {
-      state = state.copyWith(pinLocked: false);
+      state = state.copyWith(pinLocked: false, lockedByInactivity: false);
     } else if (result.lockedOut) {
       await signOut();
     }
     return result;
+  }
+
+  void unlockWithFreshSession(AuthSession session) {
+    setAuthenticated(session);
   }
 
   /// App startup / shell bootstrap:
@@ -306,6 +434,22 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     }
   }
 
+  Future<void> recordContextConsent({required bool accepted}) async {
+    final token = state.token;
+    if (token == null) return;
+    await _api.recordConsent(
+      token,
+      policyVersion: '2026-12-context-v1',
+      consentType: 'context_survey',
+      accepted: accepted,
+    );
+    final updated = state.user?.copyWith(contextSurveyConsented: accepted);
+    state = state.copyWith(user: updated);
+    if (updated != null) {
+      await _pinStore.updateUser(updated);
+    }
+  }
+
   Future<void> updateProfile({
     String? name,
     String? username,
@@ -313,6 +457,7 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     String? language,
     String? stateName,
     String? lga,
+    bool? checkinsEnabled,
   }) async {
     final token = state.token;
     if (language != null) {
@@ -327,6 +472,7 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       language: language,
       state: stateName,
       lga: lga,
+      checkinsEnabled: checkinsEnabled,
     );
     state = state.copyWith(user: updated);
     await _pinStore.updateUser(updated);
@@ -370,6 +516,8 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     required double value,
     required String unit,
     required String context,
+    String readingSource = 'meter',
+    List<String> contextChips = const [],
     required DateTime loggedAt,
   }) async {
     final entry = await _syncRepo.logGlucose(
@@ -377,6 +525,8 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       value: value,
       unit: unit,
       context: context,
+      readingSource: readingSource,
+      contextChips: contextChips,
       loggedAt: loggedAt,
     );
     final updatedLogs = await _syncRepo.loadLocalGlucoseLogs();

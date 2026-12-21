@@ -622,4 +622,188 @@ class DreamaStrings {
         ('ran_out_of_time', _pick('Ran out of time for the 2-hour reading', 'Lokaci ya wuce kafin gwajin saʼoʼi 2')),
         ('other', _pick('Other reason', 'Wani dalili daban')),
       ];
+
+  // ---------- Change Check-in, Patterns & Share with Doctor (EN + HA) ----------
+  String get myChangesTitle => _pick('My changes', 'Canje-canje na');
+  String get myChangesSub => _pick('Readings and life events over time', 'Gwaje-gwaje da abubuwan da suka faru a rayuwa');
+  String get somethingChangedCta => _pick('Something changed?', 'Wani abu ya canza?');
+  String get patternsTitle => _pick('Patterns', 'Alamu');
+  String get patternsHeading => _pick('What was happening when your readings changed', 'Abin da ke faruwa lokacin da gwaje-gwajenku suka canza');
+  String get patternsEmpty => _pick(
+        'Not enough answered check-ins yet. Patterns appear after at least 3 similar rises or falls.',
+        'Babu isassun amsoshi tukuna. Alamu suna bayyana bayan aƙalla tashi ko faɗuwa iri ɗaya guda 3.',
+      );
+  String get patternsDisclaimer => _pick(
+        'This shows what was happening at the same time. It does not prove a cause.',
+        'Wannan yana nuna abin da ke faruwa a lokaci guda. Ba ya tabbatar da dalili ba.',
+      );
+  String get saveMyReportCta => _pick('Save my report', 'Adana rahotona');
+  String get pendingCheckinTitle => _pick('We noticed a change in your records.', 'Mun lura da canji a bayanan ku.');
+  String get pendingCheckinBody => _pick(
+        'Want to tell us what has been different? It is optional and takes about a minute.',
+        'Kuna son gaya mana abin da ya banbanta? Ba dole ba ne kuma yana ɗaukar kusan minti ɗaya.',
+      );
+  String get pendingYesCta => _pick('Yes', 'Eh');
+  String get pendingNotNowCta => _pick('Not now', 'Ba yanzu ba');
+  String get pendingTurnOffCta => _pick("Don't ask me about changes", 'Kar a sake tambayata game da canje-canje');
+  String get contextConsentTitle => _pick('Optional context log consent', 'Amincewa ta zaɓi don tambayoyin canji');
+  String get contextConsentBody => _pick(
+        'Your answers can mention health or medicines. They are encrypted, optional, never change your risk score, and never give medicine advice.',
+        'Amsoshinku na iya ambaton lafiya ko magunguna. Suna da rufaffiyar tsaro, ba dole ba ne, kuma ba sa canza makin haɗarinku.',
+      );
+  String get contextConsentAccept => _pick('I agree to optional check-ins', 'Na amince da tambayoyin canji');
+  String get contextConsentWithdraw => _pick('Withdraw context consent', 'Janye amincewar canji');
+  String get readingChipsLabel => _pick('Optional context for this reading', 'Yanayin wannan gwajin (ba dole ba)');
+  String chipLabel(String key) => switch (key) {
+        'new_meter' => _pick('New meter', 'Sabon naʼurar gwaji'),
+        'not_fasted' => _pick('Not fasted', 'Ban yi azumi ba'),
+        'ill_today' => _pick('Ill today', 'Ba ni da lafiya yau'),
+        'stressed' => _pick('Stressed', 'Damuwa / gajiya'),
+        'travelled' => _pick('Travelled', 'Na yi tafiya'),
+        _ => key.replaceAll('_', ' '),
+      };
+  String changeLabelText(String label) => switch (label) {
+        'improved' => _pick('Improved', 'Ya gyaru'),
+        'needs_attention' => _pick('Needs attention', 'Yana buƙatar kulawa'),
+        _ => _pick('Neutral', 'Daidai'),
+      };
+  String surveyStepOf(int step, int total) => _pick('Step $step of $total', 'Mataki $step cikin $total');
+  String surveyQuestionTitle(String key) => switch (key) {
+        'when_started' => _pick('About when did this start?', 'Kusan yaushe wannan ya fara?'),
+        'expected' => _pick('Was this change expected or planned?', 'Shin an yi tsammanin ko shirin wannan canjin?'),
+        'measurement' => _pick('Did anything change about how you measured?', 'Shin wani abu ya canza game da yadda kuka auna?'),
+        'medication' => _pick('Any change in medicines?', 'Akwai canji a magunguna?'),
+        'food_drink' => _pick('Any change in food or drink?', 'Akwai canji a abinci ko abin sha?'),
+        'activity' => _pick('Any change in activity?', 'Akwai canji a motsa jiki?'),
+        'weight_intent' => _pick('Was the weight change on purpose?', 'Shin canjin nauyin da gangan aka yi shi?'),
+        'health_stress' => _pick('Anything going on with your health or stress?', 'Akwai wani abu game da lafiyarku ko damuwa?'),
+        'environment' => _pick('Any change around you?', 'Akwai wani canji a kewaye da ku?'),
+        'habits' => _pick('Any change in habits?', 'Akwai canji a ɗabiʼu?'),
+        'feeling' => _pick('How have you been feeling?', 'Yaya kuke jin jikinku?'),
+        _ => _pick('Anything else? (optional)', 'Wani abu daban? (ba dole ba)'),
+      };
+  String get surveyMedSubtitle => _pick('We only record this. We do not give medicine advice.', 'Muna rubutawa ne kawai. Ba ma bayar da shawarar magani.');
+  String surveyOptionLabel(String key) => switch (key) {
+        'this_week' => _pick('This week', 'Wannan makon'),
+        'one_to_four_weeks' => _pick('1 to 4 weeks ago', 'Makonni 1 zuwa 4 da suka wuce'),
+        'over_a_month' => _pick('Over a month ago', 'Fiye da wata ɗaya da ya wuce'),
+        'yes' => yes,
+        'no' => no,
+        'not_sure' => notSure,
+        'new_device' => _pick('New meter or device', 'Sabon naʼurar gwaji'),
+        'different_lab_or_clinic' => _pick('Different lab or clinic', 'Wani dakin gwaji ko asibiti daban'),
+        'not_fasted' => _pick('Did not fast 8 hours', 'Ban yi azumin awanni 8 ba'),
+        'different_time_of_day' => _pick('Different time of day', 'Lokacin rana daban'),
+        'unsure_if_measured_correctly' => _pick('Unsure if measured correctly', 'Ban tabbata ko an auna daidai ba'),
+        'nothing_changed' => _pick('Nothing changed', 'Babu abin da ya canza'),
+        'started_new' => _pick('Started a new medicine', 'Na fara sabon magani'),
+        'stopped' => _pick('Stopped a medicine', 'Na daina shan magani'),
+        'changed_dose' => _pick('Changed dose', 'An canza yawan magani'),
+        'missed_doses' => _pick('Missed doses', 'Na tsallake shan magani'),
+        'steroids' => _pick('Steroids', 'Magungunan steroids'),
+        'herbal_or_traditional' => _pick('Herbal or traditional remedy', 'Maganin gargajiya ko na tsirrai'),
+        'more_sugary_drinks' => _pick('More sugary drinks', 'Ƙarin abin sha mai sukari'),
+        'more_sugary_food' => _pick('More sugary food', 'Ƙarin abinci mai sukari'),
+        'less_sugar' => _pick('Less sugar', 'Rage sukari'),
+        'new_diet_plan' => _pick('New diet plan', 'Sabon tsarin abinci'),
+        'changed_meal_times' => _pick('Changed meal times', 'Canza lokutan cin abinci'),
+        'fasting_ramadan' => _pick('Ramadan fasting', 'Azumin Ramadan'),
+        'fasting_other' => _pick('Other fasting', 'Wani azumi daban'),
+        'less_food_available' => _pick('Less food available', 'Ƙarancin abinci'),
+        'more_exercise' => _pick('More exercise', 'Ƙarin motsa jiki'),
+        'less_exercise' => _pick('Less exercise', 'Rage motsa jiki'),
+        'routine_or_job_change' => _pick('Routine or job change', 'Canjin aiki ko yau da kullum'),
+        'on_purpose' => _pick('On purpose', 'Da gangan aka yi'),
+        'not_on_purpose' => _pick('Not on purpose', 'Ba da gangan ba'),
+        'recent_illness_or_infection' => _pick('Recent illness or infection', 'Rashin lafiya ko kamuwa da cuta'),
+        'injury_or_surgery' => _pick('Injury or surgery', 'Rauni ko tiyata'),
+        'hospital_stay' => _pick('Hospital stay', 'Kwanciya a asibiti'),
+        'poor_sleep' => _pick('Poor sleep', 'Rashin barci mai kyau'),
+        'high_stress_or_loss' => _pick('High stress or loss', 'Yawan damuwa ko rashi'),
+        'new_pregnancy' => _pick('New pregnancy', 'Sabon ciki'),
+        'moved_home_or_city' => _pick('Moved home or city', 'Ƙaura zuwa sabon gida ko gari'),
+        'travelled' => _pick('Travelled', 'Tafiya'),
+        'very_hot_weather' => _pick('Very hot weather', 'Zafin rana mai tsanani'),
+        'harmattan_or_cold_dry_weather' => _pick('Harmattan or cold dry weather', 'Hunturu ko yanayin sanyi'),
+        'changed_drinking_water_or_less_water' => _pick('Changed drinking water', 'Canjin ruwan sha'),
+        'new_work_schedule' => _pick('New work schedule', 'Sabon lokacin aiki'),
+        'started_smoking' => _pick('Started smoking', 'Fara shan taba'),
+        'quit_smoking' => _pick('Quit smoking', 'Daina shan taba'),
+        'other_habit_changed' => _pick('Other habit changed', 'Wata ɗabiʼa ta canza'),
+        'better' => _pick('Better', 'Mafi kyau'),
+        'same' => _pick('Same', 'Haka nan'),
+        'worse' => _pick('Worse', 'Mafi muni'),
+        'none' => _pick('None of these', 'Babu ko ɗaya daga cikinsu'),
+        _ => key.replaceAll('_', ' '),
+      };
+  String surveyClosingMessage(String key) => switch (key) {
+        'rise_feeling_worse' => _pick('Consider repeating your test and see a doctor soon.', 'Ku yi laʼakari da sake gwajinku kuma ku ga likita nan ba da jimawa ba.'),
+        'glucose_low_attention' => _pick('Low readings need attention. Please speak to a doctor.', 'Ƙananan gwaje-gwaje suna buƙatar kulawa. Don Allah ku yi magana da likita.'),
+        'medication_change_reported' => _pick('Tell your doctor about this change. Do not change your medicines without their advice.', 'Ku gaya wa likitanku game da wannan canjin. Kar ku canza magungunanku ba tare da shawararsu ba.'),
+        'measurement_issue_reported' => _pick('Your reading may not be reliable. Repeat the test under the right conditions.', 'Wataƙila gwajinku ba abin dogaro ba ne. Ku sake gwajin a ƙarƙashin ingantattun sharuɗɗa.'),
+        'improvement_progress' => _pick('Good progress. Keep it up and re-test as planned.', 'Kyakkyawan ci gaba. Ku ci gaba kuma ku sake gwaji kamar yadda aka tsara.'),
+        _ => _pick('Thank you. We have added this to your history.', 'Mun gode. Mun ƙara wannan a tarihinku.'),
+      };
+  String get shareDoctorTitle => _pick('Share with my doctor', 'Raba tare da likitana');
+  String get shareDoctorSub => _pick('Choose what your doctor can see. You can stop sharing at any time.', 'Zaɓi abin da likitanku zai iya gani. Za ku iya dakatar da rabawa kowane lokaci.');
+  String get shareWhatToShare => _pick('What to share', 'Abin da za a raba');
+  String get shareHowLong => _pick('How long', 'Tsawon lokaci');
+  String get shareAllowDownload => _pick('Doctor may download a copy', 'Likita na iya sauke kwafi');
+  String get shareNotifyChanges => _pick('Tell my doctor about big changes', 'Sanar da likitana game da manyan canje-canje');
+  String get shareCreateCodeCta => _pick('Create share code', 'Ƙirƙiri lambar rabawa');
+  String get shareCodeReady => _pick('Share code ready', 'Lambar rabawa ta shirya');
+  String get shareCopyLink => _pick('Copy link', 'Kwafi mahada');
+  String get shareStopSharing => _pick('Stop sharing', 'Dakatar da rabawa');
+  String get shareActivityLog => _pick('Access log', 'Tarihin shiga');
+  String get checkinsSettingTitle => _pick('Change check-ins & context consent', 'Tambayoyin canji da amincewa');
+  String get skipCta => _pick('Skip', 'Tsallake');
+  String get continueCta => _pick('Next', 'Gaba');
+  String get readingSourceQ => _pick('Reading source', 'Inda aka yi gwaji');
+  String get sourceMeter => _pick('Blood sugar meter', 'Naʼurar gwajin gida');
+  String get sourceLab => _pick('Laboratory', 'Dakin gwaji (Lab)');
+
+  // ---------- Biometrics & 5-minute Inactivity Lock (EN + HA) ----------
+  String get biometricTitle => _pick('Face ID / Fingerprint unlock', 'Buɗewa da Fuska ko Yatsa');
+  String get biometricDesc => _pick(
+        'Unlock Dreama quickly using your phone’s Face ID or Fingerprint when hardware is available and set up.',
+        'Buɗe Dreama cikin sauri ta amfani da Face ID ko sawun yatsan wayarku idan naʼurar tana da shi kuma an saita.',
+      );
+  String get biometricUnavailable => _pick(
+        'Biometric unlock is unavailable or not set up in your phone settings.',
+        'Buɗewa da fuska ko yatsa ba ta samu ba ko ba a saita ta a wayar ba.',
+      );
+  String biometricUnlockCta({required bool hasFace, required bool hasFingerprint}) {
+    if (hasFace && !hasFingerprint) {
+      return _pick('Unlock with Face ID', 'Buɗe da Face ID');
+    }
+    if (hasFingerprint && !hasFace) {
+      return _pick('Unlock with Fingerprint', 'Buɗe da Sawun Yatsa');
+    }
+    return _pick('Unlock with Biometrics', 'Buɗe da Fuska / Yatsa');
+  }
+
+  String get biometricReason => _pick(
+        'Confirm your identity to unlock your Dreama health records.',
+        'Tabbatar da kanku don buɗe bayanan lafiyar Dreama.',
+      );
+  String get biometricFailed => _pick(
+        'Biometric check was cancelled or did not match. Try again or use another method.',
+        'Tabbatarwar fuska ko yatsa ba ta yi nasara ba. Sake gwadawa ko yi amfani da wata hanya.',
+      );
+  String get inactivityLockNotice => _pick(
+        'Locked after 5 minutes of inactivity. Unlock with biometrics, PIN, password, or email OTP.',
+        'An kulle bayan mintuna 5 ba tare da aiki ba. Ku buɗe da fuska/yatsa, PIN, kalmar sirri, ko lambar imel (OTP).',
+      );
+  String get inactivityPolicyNote => _pick(
+        'For your privacy, Dreama automatically locks after 5 minutes of inactivity.',
+        'Don kare sirrinku, Dreama tana kulle kanta bayan mintuna 5 ba tare da aiki ba.',
+      );
+  String get methodPinTab => _pick('PIN', 'PIN');
+  String get methodBiometricTab => _pick('Biometric', 'Fuska/Yatsa');
+  String get methodPasswordTab => _pick('Password', 'Kalmar sirri');
+  String get methodOtpTab => _pick('Email OTP', 'Lambar imel');
+  String get unlockWithPasswordCta => _pick('Continue with Password', 'Ci gaba da Kalmar sirri');
+  String get verifyAndUnlockCta => _pick('Verify & Unlock', 'Tabbatar kuma buɗe');
+  String get sendEmailOtpCta => _pick('Send 6-digit email code', 'Tura lambar tabbatarwa ta imel');
+  String get otpSentToAccount => _pick('Code sent to your account email. Enter the 6 digits below.', 'An tura lambar zuwa imel ɗin asusun ku. Shigar da lambobi 6 a ƙasa.');
 }

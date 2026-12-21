@@ -15,6 +15,8 @@ class UserProfile {
     this.hasPassword = false,
     this.consentVersion,
     this.consentedAt,
+    this.checkinsEnabled = true,
+    this.contextSurveyConsented = false,
   });
 
   final int id;
@@ -30,6 +32,8 @@ class UserProfile {
   final bool hasPassword;
   final String? consentVersion;
   final String? consentedAt;
+  final bool checkinsEnabled;
+  final bool contextSurveyConsented;
 
   bool get hasConsent => consentVersion != null && consentVersion!.isNotEmpty;
 
@@ -49,6 +53,8 @@ class UserProfile {
     bool? hasPassword,
     String? consentVersion,
     String? consentedAt,
+    bool? checkinsEnabled,
+    bool? contextSurveyConsented,
   }) =>
       UserProfile(
         id: id,
@@ -64,6 +70,8 @@ class UserProfile {
         hasPassword: hasPassword ?? this.hasPassword,
         consentVersion: consentVersion ?? this.consentVersion,
         consentedAt: consentedAt ?? this.consentedAt,
+        checkinsEnabled: checkinsEnabled ?? this.checkinsEnabled,
+        contextSurveyConsented: contextSurveyConsented ?? this.contextSurveyConsented,
       );
 
   Map<String, dynamic> toJson() => {
@@ -80,6 +88,8 @@ class UserProfile {
         'has_password': hasPassword,
         'consent_version': consentVersion,
         'consented_at': consentedAt,
+        'checkins_enabled': checkinsEnabled,
+        'context_survey_consented': contextSurveyConsented,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
@@ -96,6 +106,8 @@ class UserProfile {
         hasPassword: json['has_password'] == true,
         consentVersion: json['consent_version'] as String?,
         consentedAt: json['consented_at'] as String?,
+        checkinsEnabled: json['checkins_enabled'] != false,
+        contextSurveyConsented: json['context_survey_consented'] == true,
       );
 }
 
@@ -353,4 +365,289 @@ class OgttRecord {
       createdAt: createdRaw != null ? (DateTime.tryParse(createdRaw) ?? DateTime.now()) : DateTime.now(),
     );
   }
+}
+
+class ChangeSignal {
+  const ChangeSignal({
+    required this.name,
+    required this.direction,
+    required this.fromValue,
+    required this.toValue,
+    this.fromDate,
+    this.toDate,
+    this.fromTier,
+    this.toTier,
+    this.unit,
+  });
+
+  final String name;
+  final String direction;
+  final double fromValue;
+  final double toValue;
+  final String? fromDate;
+  final String? toDate;
+  final String? fromTier;
+  final String? toTier;
+  final String? unit;
+
+  factory ChangeSignal.fromJson(Map<String, dynamic> json) => ChangeSignal(
+        name: (json['name'] as String?) ?? 'fasting_glucose',
+        direction: (json['direction'] as String?) ?? 'rise',
+        fromValue: (json['from_value'] as num?)?.toDouble() ?? 0,
+        toValue: (json['to_value'] as num?)?.toDouble() ?? 0,
+        fromDate: json['from_date'] as String?,
+        toDate: json['to_date'] as String?,
+        fromTier: json['from_tier'] as String?,
+        toTier: json['to_tier'] as String?,
+        unit: json['unit'] as String?,
+      );
+}
+
+class ChangeEventRecord {
+  const ChangeEventRecord({
+    required this.id,
+    required this.referenceId,
+    required this.signals,
+    required this.label,
+    required this.status,
+    required this.createdAt,
+    this.reportedFactors = const [],
+    this.closingMessageKey,
+    this.askKeepCheckinsOn = false,
+  });
+
+  final int id;
+  final String referenceId;
+  final List<ChangeSignal> signals;
+  final String label; // improved | needs_attention | neutral
+  final String status; // pending | answered | skipped | snoozed | dismissed
+  final String createdAt;
+  final List<String> reportedFactors;
+  final String? closingMessageKey;
+  final bool askKeepCheckinsOn;
+
+  factory ChangeEventRecord.fromJson(Map<String, dynamic> json) => ChangeEventRecord(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        referenceId: (json['reference_id'] as String?) ?? '',
+        signals: ((json['signals'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ChangeSignal.fromJson)
+            .toList(),
+        label: (json['label'] as String?) ?? 'neutral',
+        status: (json['status'] as String?) ?? 'pending',
+        createdAt: (json['created_at'] as String?) ?? '',
+        reportedFactors: ((json['reported_factors'] as List?) ?? const [])
+            .whereType<String>()
+            .toList(),
+        closingMessageKey: json['closing_message_key'] as String?,
+        askKeepCheckinsOn: json['ask_keep_checkins_on'] == true,
+      );
+}
+
+class LifeEventRecord {
+  const LifeEventRecord({
+    required this.id,
+    required this.category,
+    required this.key,
+    required this.startedOn,
+    this.note,
+  });
+
+  final int id;
+  final String category;
+  final String key;
+  final String startedOn;
+  final String? note;
+
+  factory LifeEventRecord.fromJson(Map<String, dynamic> json) => LifeEventRecord(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        category: (json['category'] as String?) ?? 'other',
+        key: (json['key'] as String?) ?? '',
+        startedOn: (json['started_on'] as String?) ?? '',
+        note: json['note'] as String?,
+      );
+}
+
+class ChangePatternRow {
+  const ChangePatternRow({
+    required this.signal,
+    required this.direction,
+    required this.factor,
+    required this.countWithFactor,
+    required this.totalEvents,
+  });
+
+  final String signal;
+  final String direction;
+  final String factor;
+  final int countWithFactor;
+  final int totalEvents;
+
+  factory ChangePatternRow.fromJson(Map<String, dynamic> json) => ChangePatternRow(
+        signal: (json['signal'] as String?) ?? 'fasting_glucose',
+        direction: (json['direction'] as String?) ?? 'rise',
+        factor: (json['factor'] as String?) ?? '',
+        countWithFactor: (json['count_with_factor'] as num?)?.toInt() ?? 0,
+        totalEvents: (json['total_events'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class TimelinePoint {
+  const TimelinePoint({required this.date, required this.value});
+  final String date;
+  final double value;
+}
+
+class TimelineMarker {
+  const TimelineMarker({required this.date, required this.key, this.note});
+  final String date;
+  final String key;
+  final String? note;
+}
+
+class PatientInsightsData {
+  const PatientInsightsData({
+    this.glucoseSeries = const [],
+    this.weightSeries = const [],
+    this.bpSeries = const [],
+    this.markers = const [],
+    this.changeCards = const [],
+    this.lifeEvents = const [],
+    this.patterns = const [],
+    this.checkinsEnabled = true,
+    this.contextSurveyConsented = false,
+  });
+
+  final List<TimelinePoint> glucoseSeries;
+  final List<TimelinePoint> weightSeries;
+  final List<TimelinePoint> bpSeries;
+  final List<TimelineMarker> markers;
+  final List<ChangeEventRecord> changeCards;
+  final List<LifeEventRecord> lifeEvents;
+  final List<ChangePatternRow> patterns;
+  final bool checkinsEnabled;
+  final bool contextSurveyConsented;
+
+  factory PatientInsightsData.fromJson(Map<String, dynamic> json) {
+    final tl = (json['timeline'] as Map<String, dynamic>?) ?? const {};
+    return PatientInsightsData(
+      glucoseSeries: ((tl['glucose'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((e) => TimelinePoint(date: (e['date'] as String?) ?? '', value: (e['value'] as num?)?.toDouble() ?? 0))
+          .toList(),
+      weightSeries: ((tl['weight'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((e) => TimelinePoint(date: (e['date'] as String?) ?? '', value: (e['value'] as num?)?.toDouble() ?? 0))
+          .toList(),
+      bpSeries: ((tl['bp'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((e) => TimelinePoint(date: (e['date'] as String?) ?? '', value: (e['systolic'] as num?)?.toDouble() ?? 0))
+          .toList(),
+      markers: ((tl['markers'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((e) => TimelineMarker(date: (e['date'] as String?) ?? '', key: (e['key'] as String?) ?? '', note: e['note'] as String?))
+          .toList(),
+      changeCards: ((json['change_cards'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ChangeEventRecord.fromJson)
+          .toList(),
+      lifeEvents: ((json['life_events'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(LifeEventRecord.fromJson)
+          .toList(),
+      patterns: ((json['patterns'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ChangePatternRow.fromJson)
+          .toList(),
+      checkinsEnabled: json['checkins_enabled'] != false,
+      contextSurveyConsented: json['context_survey_consented'] == true,
+    );
+  }
+}
+
+class DoctorShareRecord {
+  const DoctorShareRecord({
+    required this.id,
+    required this.referenceId,
+    required this.expiresAt,
+    required this.active,
+    this.allowExport = true,
+    this.notifyBigChanges = false,
+    this.revokedAt,
+    this.doctorName,
+    this.clinic,
+  });
+
+  final int id;
+  final String referenceId;
+  final String expiresAt;
+  final bool active;
+  final bool allowExport;
+  final bool notifyBigChanges;
+  final String? revokedAt;
+  final String? doctorName;
+  final String? clinic;
+
+  factory DoctorShareRecord.fromJson(Map<String, dynamic> json) {
+    final doc = json['doctor'] as Map<String, dynamic>?;
+    return DoctorShareRecord(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      referenceId: (json['reference_id'] as String?) ?? '',
+      expiresAt: (json['expires_at'] as String?) ?? '',
+      active: json['active'] == true,
+      allowExport: json['allow_export'] != false,
+      notifyBigChanges: json['notify_big_changes'] == true,
+      revokedAt: json['revoked_at'] as String?,
+      doctorName: doc?['name'] as String?,
+      clinic: doc?['clinic'] as String?,
+    );
+  }
+}
+
+class CreatedShareCode {
+  const CreatedShareCode({
+    required this.share,
+    required this.code,
+    required this.formattedCode,
+    required this.shareUrl,
+  });
+
+  final DoctorShareRecord share;
+  final String code;
+  final String formattedCode;
+  final String shareUrl;
+
+  factory CreatedShareCode.fromJson(Map<String, dynamic> json) => CreatedShareCode(
+        share: DoctorShareRecord.fromJson((json['share'] as Map<String, dynamic>?) ?? const {}),
+        code: (json['code'] as String?) ?? '',
+        formattedCode: (json['formatted_code'] as String?) ?? '',
+        shareUrl: (json['share_url'] as String?) ?? '',
+      );
+}
+
+class ShareActivityItem {
+  const ShareActivityItem({
+    required this.id,
+    required this.action,
+    required this.doctorName,
+    required this.createdAt,
+    this.clinic,
+    this.exportCode,
+  });
+
+  final int id;
+  final String action;
+  final String doctorName;
+  final String createdAt;
+  final String? clinic;
+  final String? exportCode;
+
+  factory ShareActivityItem.fromJson(Map<String, dynamic> json) => ShareActivityItem(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        action: (json['action'] as String?) ?? 'view',
+        doctorName: (json['doctor_name'] as String?) ?? 'Verified Doctor',
+        createdAt: (json['created_at'] as String?) ?? '',
+        clinic: json['clinic'] as String?,
+        exportCode: json['export_code'] as String?,
+      );
 }

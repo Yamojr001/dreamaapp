@@ -1,10 +1,13 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:dreama_app/core/notifications/ogtt_notification_service.dart';
+import 'package:dreama_app/core/security/biometric_auth_service.dart';
 import 'package:dreama_app/data/local/dreama_crypto.dart';
 import 'package:dreama_app/data/local/dreama_database.dart';
 import 'package:dreama_app/data/models/api_models.dart';
 import 'package:dreama_app/data/remote/dreama_api_client.dart';
 import 'package:dreama_app/domain/drid/screening_models.dart';
+import 'package:dreama_app/features/changes/my_changes_screen.dart';
+import 'package:dreama_app/features/changes/share_with_doctor_screen.dart';
 import 'package:dreama_app/features/history/history_screen.dart';
 import 'package:dreama_app/features/monitoring/log_blood_sugar_screen.dart';
 import 'package:dreama_app/features/profile/profile_screen.dart';
@@ -59,7 +62,9 @@ class FakeDreamaApi implements DreamaApi {
     String language = 'en',
   }) async {
     lastVerifiedCode = code;
-    _user = UserProfile(id: 1, email: email, language: language);
+    _user = _user.email == email
+        ? _user.copyWith(language: language)
+        : UserProfile(id: 1, email: email, language: language);
     return AuthSession(token: 'fake-sanctum-token', user: _user);
   }
 
@@ -103,12 +108,21 @@ class FakeDreamaApi implements DreamaApi {
   Future<void> logout(String token) async {}
 
   @override
-  Future<void> recordConsent(String token, {required String policyVersion}) async {
+  Future<void> recordConsent(
+    String token, {
+    required String policyVersion,
+    String consentType = 'platform_terms',
+    bool accepted = true,
+  }) async {
     lastConsentVersion = policyVersion;
-    _user = _user.copyWith(
-      consentVersion: policyVersion,
-      consentedAt: '2027-01-15T10:00:00Z',
-    );
+    if (consentType == 'context_survey') {
+      _user = _user.copyWith(contextSurveyConsented: accepted);
+    } else {
+      _user = _user.copyWith(
+        consentVersion: policyVersion,
+        consentedAt: '2027-01-15T10:00:00Z',
+      );
+    }
   }
 
   @override
@@ -235,6 +249,8 @@ class FakeDreamaApi implements DreamaApi {
     required double value,
     required String unit,
     required String context,
+    String readingSource = 'meter',
+    List<String> contextChips = const [],
     required DateTime loggedAt,
   }) async {
     final mgdl = unit == 'mmol' ? value * 18 : value;
@@ -255,6 +271,126 @@ class FakeDreamaApi implements DreamaApi {
   Future<List<GlucoseLogEntry>> listGlucoseLogs(String token) async => List.of(storedLogs);
 
   @override
+  Future<ChangeEventRecord?> getPendingChangeEvent(String token) async => const ChangeEventRecord(
+        id: 11,
+        referenceId: 'CH-11',
+        signals: [
+          ChangeSignal(
+            name: 'fasting_glucose',
+            direction: 'rise',
+            fromValue: 98,
+            toValue: 142,
+            fromDate: '2027-03-02',
+            toDate: '2027-03-21',
+            unit: 'mg/dL',
+          ),
+        ],
+        label: 'needs_attention',
+        status: 'pending',
+        createdAt: '2027-03-21T10:00:00Z',
+      );
+
+  @override
+  Future<({ChangeEventRecord event, String closingMessageKey, bool hasActiveDoctorShare})> respondChangeEvent(
+    String token,
+    int id, {
+    required Map<String, dynamic> answers,
+    String? note,
+    int? responseSeconds,
+  }) async =>
+      (
+        event: const ChangeEventRecord(
+          id: 11,
+          referenceId: 'CH-11',
+          signals: [],
+          label: 'needs_attention',
+          status: 'answered',
+          createdAt: '2027-03-21T10:00:00Z',
+          closingMessageKey: 'medication_change_reported',
+        ),
+        closingMessageKey: 'medication_change_reported',
+        hasActiveDoctorShare: false,
+      );
+
+  @override
+  Future<void> snoozeChangeEvent(String token, int id) async {}
+
+  @override
+  Future<void> dismissChangeEvent(String token, int id, {bool turnOff = false}) async {}
+
+  @override
+  Future<LifeEventRecord> createLifeEvent(
+    String token, {
+    required String category,
+    required String key,
+    required String startedOn,
+    String? note,
+  }) async =>
+      LifeEventRecord(id: 1, category: category, key: key, startedOn: startedOn, note: note);
+
+  @override
+  Future<PatientInsightsData> getInsights(String token) async => const PatientInsightsData(
+        glucoseSeries: [
+          TimelinePoint(date: '2027-03-02', value: 98),
+          TimelinePoint(date: '2027-03-21', value: 142),
+        ],
+        markers: [TimelineMarker(date: '2027-03-10', key: 'fasting_ramadan')],
+        changeCards: [
+          ChangeEventRecord(
+            id: 11,
+            referenceId: 'CH-11',
+            signals: [
+              ChangeSignal(name: 'fasting_glucose', direction: 'rise', fromValue: 98, toValue: 142, unit: 'mg/dL'),
+            ],
+            label: 'needs_attention',
+            status: 'answered',
+            createdAt: '2027-03-21T10:00:00Z',
+            reportedFactors: ['recent_illness_or_infection'],
+          ),
+        ],
+        patterns: [
+          ChangePatternRow(
+            signal: 'fasting_glucose',
+            direction: 'rise',
+            factor: 'recent_illness_or_infection',
+            countWithFactor: 3,
+            totalEvents: 4,
+          ),
+        ],
+        checkinsEnabled: true,
+        contextSurveyConsented: true,
+      );
+
+  @override
+  Future<List<DoctorShareRecord>> listShares(String token) async => const [];
+
+  @override
+  Future<CreatedShareCode> createShare(
+    String token, {
+    required Map<String, bool> scope,
+    required int durationDays,
+    required bool allowExport,
+    required bool notifyBigChanges,
+  }) async =>
+      const CreatedShareCode(
+        share: DoctorShareRecord(
+          id: 77,
+          referenceId: 'DRM-8492',
+          expiresAt: '2027-04-20T00:00:00Z',
+          active: true,
+        ),
+        code: '482915',
+        formattedCode: '482 915',
+        shareUrl: 'http://127.0.0.1:5173/doctor?code=482915',
+      );
+
+  @override
+  Future<void> revokeShare(String token, int id) async {}
+
+  @override
+  Future<List<ShareActivityItem>> getShareActivity(String token, int id) async => const [];
+
+  @override
   Future<UserProfile> getProfile(String token) async => _user;
 
   @override
@@ -266,6 +402,7 @@ class FakeDreamaApi implements DreamaApi {
     String? language,
     String? state,
     String? lga,
+    bool? checkinsEnabled,
   }) async {
     lastUpdatedState = state ?? lastUpdatedState;
     _user = _user.copyWith(
@@ -275,6 +412,7 @@ class FakeDreamaApi implements DreamaApi {
       language: language,
       state: state,
       lga: lga,
+      checkinsEnabled: checkinsEnabled,
     );
     return _user;
   }
@@ -825,4 +963,180 @@ void main() {
     expect(find.text('Unlock Dreama'), findsNothing);
     expect(find.text('Your health summary'), findsOneWidget);
   });
+
+  testWidgets('My changes, Patterns non-causal disclaimer, and Share with my doctor 6-digit code', (tester) async {
+    final fakeApi = FakeDreamaApi();
+    final db = DreamaDatabase.inMemory();
+    final container = ProviderContainer(
+      overrides: [
+        dreamaApiProvider.overrideWithValue(fakeApi),
+        dreamaKeyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        dreamaDatabaseProvider.overrideWithValue(db),
+        ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+      ],
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        container.dispose();
+        await db.close();
+      });
+    });
+
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok',
+            user: UserProfile(
+              id: 1,
+              name: 'Musa Bello',
+              email: 'musa@example.com',
+              gender: 'male',
+              consentVersion: '1.0',
+              contextSurveyConsented: true,
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: MyChangesScreen()),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('We noticed a change in your records.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('changes_toggle_patterns_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('This shows what was happening at the same time. It does not prove a cause.'), findsOneWidget);
+    expect(find.text('3 of 4 rises'), findsOneWidget);
+
+    // Open Share with my doctor and create a 6-digit code
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: ShareWithDoctorScreen()),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    await scrollAndTap(tester, find.byKey(const Key('create_share_code_button')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('generated_share_code_text')), findsOneWidget);
+    expect(find.text('482 915'), findsOneWidget);
+  });
+
+  testWidgets('Biometric unlock (Face ID / Fingerprint) works when hardware is ready and 5-min inactivity lock allows OTP, PIN, password, or biometric unlock', (tester) async {
+    final fakeApi = FakeDreamaApi();
+    final sharedKeyStore = InMemoryKeyStore();
+    final fakeBiometrics = _FakeBiometricAuthService(
+      capability: const BiometricCapability(
+        hardwareSupported: true,
+        enrolled: true,
+        hasFace: true,
+        hasFingerprint: false,
+      ),
+      nextAuthResult: true,
+    );
+    final db = DreamaDatabase.inMemory();
+    final container = ProviderContainer(
+      overrides: [
+        dreamaApiProvider.overrideWithValue(fakeApi),
+        dreamaKeyStoreProvider.overrideWithValue(sharedKeyStore),
+        dreamaDatabaseProvider.overrideWithValue(db),
+        biometricAuthServiceProvider.overrideWithValue(fakeBiometrics),
+        inactivityLockDurationProvider.overrideWithValue(const Duration(seconds: 5)),
+        ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+      ],
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        container.dispose();
+        await db.close();
+      });
+    });
+
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-bio',
+            user: UserProfile(
+              id: 1,
+              name: 'Amina Yusuf',
+              email: 'amina@example.com',
+              hasPassword: true,
+              consentVersion: '1.0',
+            ),
+          ),
+        );
+    await container.read(sessionProvider.notifier).recordConsent(policyVersion: '1.0');
+    await container.read(sessionProvider.notifier).setDevicePin('1357');
+    final enabled = await container.read(sessionProvider.notifier).setBiometricEnabled(
+          true,
+          reason: 'Enable Face ID',
+        );
+    expect(enabled, isTrue);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const DreamaApp(),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Your health summary'), findsOneWidget);
+
+    // Wait past the configured inactivity lock timeout -> app locks automatically!
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unlock Dreama'), findsOneWidget);
+    expect(find.byKey(const Key('unlock_tab_biometric')), findsOneWidget);
+    expect(find.byKey(const Key('unlock_tab_pin')), findsOneWidget);
+    expect(find.byKey(const Key('unlock_tab_password')), findsOneWidget);
+    expect(find.byKey(const Key('unlock_tab_otp')), findsOneWidget);
+
+    // Unlock via Biometric (Face ID)
+    await tester.tap(find.byKey(const Key('unlock_tab_biometric')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('biometric_unlock_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unlock Dreama'), findsNothing);
+    expect(find.text('Your health summary'), findsOneWidget);
+
+    // Lock again for inactivity and verify Email OTP unlock path works too
+    container.read(sessionProvider.notifier).lockForInactivity();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unlock_tab_otp')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unlock_send_otp_button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('unlock_email_otp_input')), '123456');
+    await tester.tap(find.byKey(const Key('unlock_verify_otp_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unlock Dreama'), findsNothing);
+    expect(find.text('Your health summary'), findsOneWidget);
+  });
+}
+
+class _FakeBiometricAuthService implements BiometricAuthService {
+  _FakeBiometricAuthService({required this.capability, required this.nextAuthResult});
+
+  final BiometricCapability capability;
+  bool nextAuthResult;
+  int authCalls = 0;
+
+  @override
+  Future<BiometricCapability> checkCapability() async => capability;
+
+  @override
+  Future<bool> authenticate({required String reason}) async {
+    authCalls += 1;
+    return nextAuthResult;
+  }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
 import '../../data/models/api_models.dart';
+import '../changes/my_changes_screen.dart';
+import '../changes/share_with_doctor_screen.dart';
 import '../screening/screening_result_screen.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
@@ -40,6 +42,40 @@ class HistoryScreen extends ConsumerWidget {
           Text(
             s.historyTitle,
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+          ),
+          const SizedBox(height: DreamaSpacing.md),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                key: const Key('history_my_changes_button'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const MyChangesScreen()),
+                  );
+                },
+                child: Text(s.myChangesTitle),
+              ),
+              OutlinedButton(
+                key: const Key('history_something_changed_button'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const MyChangesScreen(openLogFormOnStart: true)),
+                  );
+                },
+                child: Text(s.somethingChangedCta),
+              ),
+              OutlinedButton(
+                key: const Key('history_share_doctor_button'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const ShareWithDoctorScreen()),
+                  );
+                },
+                child: Text(s.shareDoctorTitle),
+              ),
+            ],
           ),
           const SizedBox(height: DreamaSpacing.lg),
           if (session.historyError != null) ...[
