@@ -114,6 +114,47 @@ class ScreeningInput {
       ogttOverall: json['ogtt_overall'] as String?,
     );
   }
+
+  /// Serialize using exact Build Guide Section 3 / OpenAPI keys (excluding null optional fields).
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{
+      'diagnosed': diagnosed,
+      'emergency_symptoms': emergencySymptoms,
+      'classic_symptoms': classicSymptoms,
+      'supporting_symptoms': supportingSymptoms,
+    };
+    if (ageYears != null) map['age_years'] = ageYears;
+    if (sex != null) map['sex'] = sex;
+    if (pregnantNow != null) map['pregnant_now'] = pregnantNow;
+    if (heightCm != null) map['height_cm'] = heightCm;
+    if (weightKg != null) map['weight_kg'] = weightKg;
+    if (waistCm != null) map['waist_cm'] = waistCm;
+    if (familyHistory != null) map['family_history'] = familyHistory;
+    if (priorHighGlucose != null) map['prior_high_glucose'] = priorHighGlucose;
+    if (systolic != null) map['systolic'] = systolic;
+    if (diastolic != null) map['diastolic'] = diastolic;
+    if (onBpMedication != null) map['on_bp_medication'] = onBpMedication;
+    if (activityBand != null) map['activity_band'] = activityBand;
+    if (femaleHistory != null) map['female_history'] = femaleHistory;
+    if (cardioHistory != null) map['cardio_history'] = cardioHistory;
+    if (glucoseValue != null) map['glucose_value'] = glucoseValue;
+    if (glucoseUnit != null) {
+      map['glucose_unit'] = glucoseUnit == GlucoseUnitType.mmol ? 'mmol' : 'mgdl';
+    }
+    if (fasted8h != null) map['fasted_8h'] = fasted8h;
+    if (hba1cPercent != null) map['hba1c_percent'] = hba1cPercent;
+    if (labDate != null) {
+      final y = labDate!.year.toString().padLeft(4, '0');
+      final m = labDate!.month.toString().padLeft(2, '0');
+      final d = labDate!.day.toString().padLeft(2, '0');
+      map['lab_date'] = '$y-$m-$d';
+    }
+    if (readingContextIssue != null) map['reading_context_issue'] = readingContextIssue;
+    if (readingSource != null) map['reading_source'] = readingSource;
+    if (suddenOnset != null) map['sudden_onset'] = suddenOnset;
+    if (ogttOverall != null) map['ogtt_overall'] = ogttOverall;
+    return map;
+  }
 }
 
 class ScreeningResult {
@@ -157,4 +198,28 @@ class ScreeningResult {
         engineVersion: version,
         source: source,
       );
+
+  factory ScreeningResult.fromApiJson(Map<String, dynamic> json) {
+    final tierName = json['tier'] as String?;
+    final tierIndex = switch (tierName) {
+      'Low' => 0,
+      'Moderate' => 1,
+      'High' => 2,
+      'Very High' => 3,
+      _ => (json['tier_index'] as num?)?.toInt(),
+    };
+    return ScreeningResult(
+      kind: (json['kind'] as String?) ?? 'result',
+      alertType: json['alert_type'] as String?,
+      reason: json['reason'] as String?,
+      score: (json['score'] as num?)?.toInt(),
+      tierIndex: tierIndex,
+      tierName: tierName,
+      confidence: json['confidence'] as String?,
+      reasons: ((json['reasons'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      nextStepKey: json['next_step_key'] as String?,
+      engineVersion: (json['engine_version'] as String?) ?? 'drid-2.0.0',
+      source: (json['source'] as String?) ?? 'server',
+    );
+  }
 }

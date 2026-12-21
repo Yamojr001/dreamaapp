@@ -1,6 +1,7 @@
 // Pure Dart — zero Flutter UI imports.
 
 import 'decimal_math.dart';
+import 'glucose_unit.dart';
 import 'rule_set.dart';
 import 'screening_models.dart';
 
@@ -8,6 +9,50 @@ class ScoringEngine {
   const ScoringEngine(this.rules);
 
   final RuleSet rules;
+
+  /// Evaluates only the immediate clinical safety gates (Steps 1-4):
+  /// monitoring mode, emergency alert, glucose alerts (<70 / >250), and pregnancy referral.
+  /// Returns null when the user should proceed through the full risk questionnaire.
+  ScreeningResult? checkImmediateGate(
+    ScreeningInput input, {
+    String source = 'device',
+  }) {
+    final v = rules.version;
+    if (input.diagnosed) {
+      return ScreeningResult.monitoring(v, source: source);
+    }
+    if (input.emergencySymptoms) {
+      return ScreeningResult.alert('emergency', v, source: source);
+    }
+    final gMg = input.glucoseMgdl();
+    if (gMg != null) {
+      if (gMg < rules.lowAlertMgdl) {
+        return ScreeningResult.alert('hypoglycemia', v, source: source);
+      }
+      if (gMg > rules.highAlertMgdl) {
+        return ScreeningResult.alert('severe_hyperglycemia', v, source: source);
+      }
+    }
+    if (input.pregnantNow == true) {
+      return ScreeningResult.referral('pregnancy', 'speak_to_clinic_pregnancy', v, source: source);
+    }
+    return null;
+  }
+
+  /// Evaluates only glucose safety alerts (<70 / >250 mg/dL) from the locked rules.
+  ScreeningResult? checkGlucoseAlert(
+    Object value,
+    GlucoseUnitType unit, {
+    String source = 'device',
+  }) {
+    final input = ScreeningInput(
+      diagnosed: false,
+      emergencySymptoms: false,
+      glucoseValue: value,
+      glucoseUnit: unit,
+    );
+    return checkImmediateGate(input, source: source);
+  }
 
   ScreeningResult evaluate(
     ScreeningInput input,

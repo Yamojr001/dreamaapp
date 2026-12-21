@@ -1,62 +1,525 @@
+import 'package:dreama_app/data/models/api_models.dart';
+import 'package:dreama_app/data/remote/dreama_api_client.dart';
 import 'package:dreama_app/domain/drid/screening_models.dart';
+import 'package:dreama_app/features/history/history_screen.dart';
+import 'package:dreama_app/features/monitoring/log_blood_sugar_screen.dart';
+import 'package:dreama_app/features/profile/profile_screen.dart';
 import 'package:dreama_app/features/screening/screening_result_screen.dart';
+import 'package:dreama_app/features/screening/screening_wizard_screen.dart';
+import 'package:dreama_app/features/shared/app_providers.dart';
 import 'package:dreama_app/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class FakeDreamaApi implements DreamaApi {
+  String? lastRequestedEmail;
+  String? lastVerifiedCode;
+  String? lastConsentVersion;
+  String? lastUpdatedState;
+  ScreeningInput? lastSubmittedScreening;
+  bool deleteCalled = false;
+
+  ScreeningResult nextScreeningResult = const ScreeningResult(
+    kind: 'result',
+    score: 62,
+    tierIndex: 2,
+    tierName: 'High',
+    confidence: 'Medium',
+    reasons: ['high_bmi', 'family_history'],
+    nextStepKey: 'see_doctor_1_2w',
+    engineVersion: 'drid-2.0.0',
+    source: 'server',
+  );
+
+  String nextGlucoseFlag = 'normal';
+  final List<ScreeningRecord> storedScreenings = [];
+  final List<GlucoseLogEntry> storedLogs = [];
+
+  UserProfile _user = const UserProfile(
+    id: 1,
+    email: 'amina@example.com',
+    language: 'en',
+  );
+
+  @override
+  Future<int> requestOtp({required String email, String language = 'en'}) async {
+    lastRequestedEmail = email;
+    return 600;
+  }
+
+  @override
+  Future<AuthSession> verifyOtp({
+    required String email,
+    required String code,
+    String language = 'en',
+  }) async {
+    lastVerifiedCode = code;
+    _user = UserProfile(id: 1, email: email, language: language);
+    return AuthSession(token: 'fake-sanctum-token', user: _user);
+  }
+
+  @override
+  Future<void> logout(String token) async {}
+
+  @override
+  Future<void> recordConsent(String token, {required String policyVersion}) async {
+    lastConsentVersion = policyVersion;
+    _user = _user.copyWith(
+      consentVersion: policyVersion,
+      consentedAt: '2027-01-15T10:00:00Z',
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> getCurrentRules() async => const {'version': 'drid-2.0.0'};
+
+  @override
+  Future<ScreeningRecord> createScreening(String token, ScreeningInput input) async {
+    lastSubmittedScreening = input;
+    final record = ScreeningRecord(
+      referenceId: 'SCR-TEST001',
+      result: nextScreeningResult,
+      createdAt: DateTime.utc(2027, 1, 15, 10, 0),
+    );
+    storedScreenings.insert(0, record);
+    return record;
+  }
+
+  @override
+  Future<List<ScreeningRecord>> listScreenings(String token) async => List.of(storedScreenings);
+
+  @override
+  Future<GlucoseLogEntry> createGlucoseLog(
+    String token, {
+    required double value,
+    required String unit,
+    required String context,
+    required DateTime loggedAt,
+  }) async {
+    final mgdl = unit == 'mmol' ? value * 18 : value;
+    final entry = GlucoseLogEntry(
+      id: storedLogs.length + 1,
+      valueMgdl: mgdl,
+      originalValue: value,
+      originalUnit: unit,
+      context: context,
+      loggedAt: loggedAt,
+      flagged: nextGlucoseFlag,
+    );
+    storedLogs.insert(0, entry);
+    return entry;
+  }
+
+  @override
+  Future<List<GlucoseLogEntry>> listGlucoseLogs(String token) async => List.of(storedLogs);
+
+  @override
+  Future<UserProfile> getProfile(String token) async => _user;
+
+  @override
+  Future<UserProfile> updateProfile(
+    String token, {
+    String? name,
+    String? language,
+    String? state,
+    String? lga,
+  }) async {
+    lastUpdatedState = state ?? lastUpdatedState;
+    _user = _user.copyWith(name: name, language: language, state: state, lga: lga);
+    return _user;
+  }
+
+  @override
+  Future<Map<String, dynamic>> exportMyData(String token) async => {
+        'profile': {'email': _user.email, 'state': _user.state},
+        'screenings': [],
+      };
+
+  @override
+  Future<String> deleteAccount(String token) async {
+    deleteCalled = true;
+    return 'Your account and health data deletion request has been scheduled.';
+  }
+}
+
+/// Helper that scrolls the page's primary vertical ListView (ignoring TextField inner scrollables).
+Future<void> scrollAndTap(WidgetTester tester, Finder finder) async {
+  final listScrollable = find.descendant(
+    of: find.byType(ListView),
+    matching: find.byType(Scrollable),
+  );
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: listScrollable.first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('DreamaApp renders Welcome screen with EN/HA and disclaimer', (tester) async {
-    await tester.pumpWidget(const DreamaApp());
+  testWidgets('Welcome screen switches live between English and Hausa (ɓ, ɗ, ƙ, ƴ)', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: DreamaApp()));
+    await tester.pumpAndSettle();
+
     expect(find.text('Dreama'), findsOneWidget);
     expect(find.text('Know your diabetes risk in five minutes.'), findsOneWidget);
     expect(find.text('English'), findsOneWidget);
     expect(find.text('Hausa (ɓ, ɗ, ƙ, ƴ)'), findsOneWidget);
-    expect(find.text('This is a screening aid and does not diagnose diabetes.'), findsOneWidget);
+
+    await tester.tap(find.text('Hausa (ɓ, ɗ, ƙ, ƴ)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('San haɗarin cutar siga cikin mintuna biyar.'), findsOneWidget);
+    expect(find.text('Fara tantancewa'), findsOneWidget);
   });
 
-  testWidgets('ScreeningResultScreen shows provisional banner for offline device results', (tester) async {
+  testWidgets('Email-only OTP signup, consent, and location reach MainShellScreen', (tester) async {
+    final fakeApi = FakeDreamaApi();
+
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ScreeningResultScreen(
-          result: ScreeningResult(
-            kind: 'result',
-            score: 62,
-            tierIndex: 2,
-            tierName: 'High',
-            confidence: 'Medium',
-            nextStepKey: 'see_doctor_1_2w',
-            engineVersion: 'drid-2.0.0',
-            source: 'device',
+      ProviderScope(
+        overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+        child: const DreamaApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start screening'));
+    await tester.pumpAndSettle();
+
+    // Email-only OTP: no phone number field exists
+    expect(find.text('Phone number'), findsNothing);
+    expect(find.byKey(const Key('auth_email_input')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('auth_email_input')), 'amina@example.com');
+    await tester.tap(find.text('Send verification code'));
+    await tester.pumpAndSettle();
+
+    expect(fakeApi.lastRequestedEmail, 'amina@example.com');
+    expect(find.text('Check your email'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('otp_code_input')), '123456');
+    await tester.tap(find.text('Verify and sign in'));
+    await tester.pumpAndSettle();
+
+    expect(fakeApi.lastVerifiedCode, '123456');
+    expect(find.text('Your privacy and consent'), findsOneWidget);
+
+    // Consent step (scroll inside ListView on 800x600 test viewport)
+    await scrollAndTap(tester, find.textContaining('I am 18 or older'));
+    await scrollAndTap(tester, find.text('Agree and save consent'));
+
+    expect(fakeApi.lastConsentVersion, '1.0');
+    expect(find.text('Where do you live?'), findsOneWidget);
+
+    // Skip location -> reaches main 4-tab shell
+    await scrollAndTap(tester, find.text('Skip for now'));
+
+    expect(find.text('Your health summary'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+  });
+
+  testWidgets('ScreeningResultScreen renders all 4 tiers, provisional banner, alerts, and pregnancy referral',
+      (tester) async {
+    for (final (tier, expectedLabel, expectedIcon) in const [
+      ('Low', 'Low risk', Icons.check_circle_sharp),
+      ('Moderate', 'Moderate risk', Icons.info_sharp),
+      ('High', 'High risk', Icons.warning_sharp),
+      ('Very High', 'Very high risk', Icons.priority_high_sharp),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            key: ValueKey('tier_$tier'),
+            home: ScreeningResultScreen(
+              result: ScreeningResult(
+                kind: 'result',
+                score: 55,
+                tierName: tier,
+                confidence: 'Medium',
+                reasons: const ['high_bmi'],
+                nextStepKey: 'see_doctor_1_2w',
+                engineVersion: 'drid-2.0.0',
+                source: 'device',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(expectedLabel), findsOneWidget);
+      expect(find.byIcon(expectedIcon), findsOneWidget);
+      expect(find.text('Estimated, will be checked when you are online.'), findsOneWidget);
+      expect(find.text('Body weight and waist measurement'), findsOneWidget);
+    }
+
+    // Emergency alert
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          key: const ValueKey('alert_emergency'),
+          home: ScreeningResultScreen(
+            result: ScreeningResult.alert('emergency', 'drid-2.0.0'),
           ),
         ),
       ),
     );
-    expect(find.text('Estimated, will be checked when you are online.'), findsOneWidget);
-    expect(find.text('High risk'), findsOneWidget);
-    expect(find.byIcon(Icons.warning_sharp), findsOneWidget);
-  });
+    await tester.pumpAndSettle();
+    expect(find.text('Get medical help now.'), findsOneWidget);
+    expect(find.text('Call emergency services (112)'), findsOneWidget);
 
-  testWidgets('ScreeningResultScreen renders Emergency alert with 112 call CTA', (tester) async {
+    // Hypoglycemia alert
     await tester.pumpWidget(
-      MaterialApp(
-        home: ScreeningResultScreen(
-          result: ScreeningResult.alert('emergency', 'drid-2.0.0'),
+      ProviderScope(
+        child: MaterialApp(
+          key: const ValueKey('alert_hypo'),
+          home: ScreeningResultScreen(
+            result: ScreeningResult.alert('hypoglycemia', 'drid-2.0.0'),
+          ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Take fast sugar now.'), findsOneWidget);
+
+    // Severe hyperglycemia alert
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          key: const ValueKey('alert_hyper'),
+          home: ScreeningResultScreen(
+            result: ScreeningResult.alert('severe_hyperglycemia', 'drid-2.0.0'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Get medical help today.'), findsOneWidget);
+
+    // Pregnancy referral shows NO score
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          key: const ValueKey('ref_pregnancy'),
+          home: ScreeningResultScreen(
+            result: ScreeningResult.referral('pregnancy', 'speak_to_clinic_pregnancy', 'drid-2.0.0'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Speak to a clinic about diabetes screening'), findsOneWidget);
+    expect(find.textContaining('Score'), findsNothing);
+  });
+
+  testWidgets('ScreeningWizard G1 diagnosed routes immediately to monitoring mode', (tester) async {
+    var switchedToMonitoring = false;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: ScreeningWizardScreen(
+            onSwitchToMonitoring: () => switchedToMonitoring = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('g1_yes')));
+    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+    expect(switchedToMonitoring, isTrue);
+  });
+
+  testWidgets('ScreeningWizard G2 emergency symptom triggers full-bleed emergency alert', (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: ScreeningWizardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('g1_no')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    await tester.tap(find.byKey(const Key('g2_vomiting')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
     expect(find.text('Get medical help now.'), findsOneWidget);
     expect(find.text('Call emergency services (112)'), findsOneWidget);
   });
 
-  testWidgets('ScreeningResultScreen renders Pregnancy referral with no score', (tester) async {
+  testWidgets('ScreeningWizard R1 blocks users under 18', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: ScreeningResultScreen(
-          result: ScreeningResult.referral('pregnancy', 'speak_to_clinic_pregnancy', 'drid-2.0.0'),
+      const ProviderScope(
+        child: MaterialApp(home: ScreeningWizardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('g1_no')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    await scrollAndTap(tester, find.byKey(const Key('g2_none')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    await tester.enterText(find.byKey(const Key('r1_age_input')), '16');
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    expect(find.text('Dreama is for adults aged 18 and older'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ScreeningWizard shows female-only R9/R8, ambiguous glucose disambiguation, S3 sudden onset, and submits online',
+      (tester) async {
+    final fakeApi = FakeDreamaApi();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+        child: const MaterialApp(home: ScreeningWizardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // G1 No
+    await tester.tap(find.byKey(const Key('g1_no')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // G2 None
+    await scrollAndTap(tester, find.byKey(const Key('g2_none')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // R1 = 46, R2 = male -> R9 pregnant NOT shown; switch to female -> R9 shown
+    await tester.enterText(find.byKey(const Key('r1_age_input')), '46');
+    await tester.tap(find.byKey(const Key('r2_male')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('r9_pregnant_yes')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('r2_female')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('r9_pregnant_no')), findsOneWidget);
+    await scrollAndTap(tester, find.byKey(const Key('r9_pregnant_no')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // Step 3: Body (height 170, weight 80 -> live BMI preview)
+    await tester.enterText(find.byKey(const Key('r3_height_input')), '170');
+    await tester.enterText(find.byKey(const Key('r3_weight_input')), '80');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Calculated BMI: 27.7'), findsOneWidget);
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // Step 4: History (female_history visible for female)
+    await scrollAndTap(tester, find.byKey(const Key('r8_female_hx_yes')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // Step 5: BP & activity (skip optional)
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // Step 6: Labs — test ambiguous 25 disambiguation prompt, then enter valid 105 mg/dL
+    await tester.enterText(find.byKey(const Key('l1_glucose_input')), '25');
+    await tester.pumpAndSettle();
+    expect(find.text('Is this 25 mg/dL or 25 mmol/L?'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('l1_glucose_input')), '105');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('l1_unit_disambiguation')), findsNothing);
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // Step 7: Symptoms — S3 sudden_onset hidden until a classic symptom is tapped
+    expect(find.byKey(const Key('s3_sudden_yes')), findsNothing);
+    await tester.tap(find.byKey(const Key('s1_thirst')));
+    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.byKey(const Key('s3_sudden_no')));
+
+    // Submit to server
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    expect(fakeApi.lastSubmittedScreening, isNotNull);
+    expect(fakeApi.lastSubmittedScreening!.ageYears, 46);
+    expect(fakeApi.lastSubmittedScreening!.sex, 'female');
+    expect(fakeApi.lastSubmittedScreening!.femaleHistory, isTrue);
+    expect(fakeApi.lastSubmittedScreening!.classicSymptoms, contains('thirst'));
+    expect(find.text('High risk'), findsOneWidget);
+    expect(find.textContaining('Score 62 of 100'), findsOneWidget);
+  });
+
+  testWidgets('LogBloodSugarScreen shows hypoglycemia alert when server flags reading low', (tester) async {
+    final fakeApi = FakeDreamaApi()..nextGlucoseFlag = 'low';
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+        child: const MaterialApp(home: LogBloodSugarScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('monitor_glucose_input')), '62');
+    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.byKey(const Key('save_glucose_log_button')));
+
+    expect(find.text('Take fast sugar now.'), findsOneWidget);
+  });
+
+  testWidgets('HistoryScreen displays empty state then populated trend chart', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: HistoryScreen(onStartScreening: () {})),
         ),
       ),
     );
-    expect(find.text('Speak to a clinic about diabetes screening'), findsOneWidget);
-    expect(find.textContaining('Score'), findsNothing);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No screenings saved yet'), findsOneWidget);
+    expect(find.text('Start screening'), findsOneWidget);
+  });
+
+  testWidgets('ProfileScreen triggers NDPR data export and two-step account deletion', (tester) async {
+    final fakeApi = FakeDreamaApi();
+    final container = ProviderContainer(
+      overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+    );
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-123',
+            user: UserProfile(
+              id: 1,
+              email: 'amina@example.com',
+              consentVersion: '1.0',
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Scaffold(body: ProfileScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('amina@example.com'), findsOneWidget);
+
+    await scrollAndTap(tester, find.byKey(const Key('profile_export_button')));
+    expect(find.text('Your Dreama data export'), findsOneWidget);
+    await tester.tap(find.text('Copy export JSON'));
+    await tester.pumpAndSettle();
+
+    await scrollAndTap(tester, find.byKey(const Key('profile_delete_button')));
+    expect(find.text('Delete account and health data?'), findsOneWidget);
+    await tester.tap(find.text('Delete permanently'));
+    await tester.pumpAndSettle();
+
+    expect(fakeApi.deleteCalled, isTrue);
+    expect(container.read(sessionProvider).isSignedIn, isFalse);
   });
 }

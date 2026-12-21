@@ -120,6 +120,38 @@ abstract final class DreamaTheme {
           borderRadius: BorderRadius.all(Radius.circular(DreamaRadius.standard)),
           borderSide: BorderSide(color: DreamaColors.duskIndigo, width: 2),
         ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(DreamaRadius.standard)),
+          borderSide: BorderSide(color: DreamaColors.emergencyAlert, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(DreamaRadius.standard)),
+          borderSide: BorderSide(color: DreamaColors.emergencyAlert, width: 2),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: DreamaColors.line,
+        thickness: 1,
+        space: 1,
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DreamaRadius.standard),
+        ),
+        side: const BorderSide(color: DreamaColors.borderControl, width: 1.5),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: DreamaColors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(DreamaRadius.sheet)),
+          side: BorderSide(color: DreamaColors.line, width: 1),
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: DreamaColors.ink,
+        contentTextStyle: TextStyle(color: DreamaColors.onInk, fontSize: 14),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
