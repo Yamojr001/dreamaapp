@@ -1,3 +1,7 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:dreama_app/core/notifications/ogtt_notification_service.dart';
+import 'package:dreama_app/data/local/dreama_crypto.dart';
+import 'package:dreama_app/data/local/dreama_database.dart';
 import 'package:dreama_app/data/models/api_models.dart';
 import 'package:dreama_app/data/remote/dreama_api_client.dart';
 import 'package:dreama_app/domain/drid/screening_models.dart';
@@ -90,6 +94,106 @@ class FakeDreamaApi implements DreamaApi {
   Future<List<ScreeningRecord>> listScreenings(String token) async => List.of(storedScreenings);
 
   @override
+  Future<List<SyncScreeningOutcome>> syncScreenings(
+    String token,
+    List<SyncScreeningPayload> items,
+  ) async =>
+      items
+          .map(
+            (i) => SyncScreeningOutcome(
+              clientUuid: i.clientUuid,
+              record: ScreeningRecord(
+                referenceId: 'SCR-SYNCED',
+                result: nextScreeningResult,
+                createdAt: i.clientRecordedAt,
+              ),
+              changed: false,
+            ),
+          )
+          .toList();
+
+  @override
+  Future<List<OgttRecord>> listOgtt(String token) async => const [];
+
+  @override
+  Future<OgttRecord> startOgtt(
+    String token, {
+    required bool pregnant,
+    required bool diagnosed,
+    required bool unwellToday,
+    required bool prepConfirmed,
+  }) async =>
+      OgttRecord(
+        localId: 'og-1',
+        referenceId: 'OG-TEST01',
+        status: 'eligible',
+        createdAt: DateTime.utc(2027, 1, 15, 8),
+      );
+
+  @override
+  Future<OgttRecord> recordOgttBaseline(
+    String token,
+    String id, {
+    required double value,
+    required String unit,
+    required String source,
+    required DateTime time,
+  }) async =>
+      OgttRecord(
+        localId: 'og-1',
+        referenceId: id,
+        status: 'baseline_logged',
+        baselineMgdl: value.round(),
+        baselineOriginalValue: value,
+        baselineOriginalUnit: unit,
+        baselineSource: source,
+        baselineCategory: 'normal',
+        meterSourced: source == 'meter',
+        createdAt: time,
+      );
+
+  @override
+  Future<OgttRecord> markOgttDrinkStarted(String token, String id, DateTime drinkStartedAt) async =>
+      OgttRecord(
+        localId: 'og-1',
+        referenceId: id,
+        status: 'waiting',
+        drinkStartedAt: drinkStartedAt,
+        createdAt: drinkStartedAt,
+      );
+
+  @override
+  Future<OgttRecord> recordOgttSecondReading(
+    String token,
+    String id, {
+    required double value,
+    required String unit,
+    required String source,
+    required DateTime time,
+  }) async =>
+      OgttRecord(
+        localId: 'og-1',
+        referenceId: id,
+        status: 'completed',
+        secondMgdl: value.round(),
+        secondOriginalValue: value,
+        secondOriginalUnit: unit,
+        secondSource: source,
+        secondCategory: 'normal',
+        overallCategory: 'normal',
+        createdAt: time,
+      );
+
+  @override
+  Future<OgttRecord> abandonOgtt(String token, String id, String reason) async => OgttRecord(
+        localId: 'og-1',
+        referenceId: id,
+        status: 'abandoned',
+        abandonReason: reason,
+        createdAt: DateTime.utc(2027, 1, 15, 8),
+      );
+
+  @override
   Future<GlucoseLogEntry> createGlucoseLog(
     String token, {
     required double value,
@@ -159,9 +263,28 @@ Future<void> scrollAndTap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+List<Override> testProviderOverrides(FakeDreamaApi fakeApi) {
+  return [
+    dreamaApiProvider.overrideWithValue(fakeApi),
+    dreamaKeyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+    dreamaDatabaseProvider.overrideWith((ref) {
+      final db = DreamaDatabase.inMemory();
+      ref.onDispose(db.close);
+      return db;
+    }),
+    ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+  ];
+}
+
 void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   testWidgets('Welcome screen switches live between English and Hausa (ɓ, ɗ, ƙ, ƴ)', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: DreamaApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: testProviderOverrides(FakeDreamaApi()),
+        child: const DreamaApp(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Dreama'), findsOneWidget);
@@ -181,7 +304,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+        overrides: testProviderOverrides(fakeApi),
         child: const DreamaApp(),
       ),
     );
@@ -340,8 +463,9 @@ void main() {
 
   testWidgets('ScreeningWizard G2 emergency symptom triggers full-bleed emergency alert', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: ScreeningWizardScreen()),
+      ProviderScope(
+        overrides: testProviderOverrides(FakeDreamaApi()),
+        child: const MaterialApp(home: ScreeningWizardScreen()),
       ),
     );
     await tester.pumpAndSettle();
@@ -358,8 +482,9 @@ void main() {
 
   testWidgets('ScreeningWizard R1 blocks users under 18', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: ScreeningWizardScreen()),
+      ProviderScope(
+        overrides: testProviderOverrides(FakeDreamaApi()),
+        child: const MaterialApp(home: ScreeningWizardScreen()),
       ),
     );
     await tester.pumpAndSettle();
@@ -380,10 +505,18 @@ void main() {
       'ScreeningWizard shows female-only R9/R8, ambiguous glucose disambiguation, S3 sudden onset, and submits online',
       (tester) async {
     final fakeApi = FakeDreamaApi();
+    final container = ProviderContainer(overrides: testProviderOverrides(fakeApi));
+    addTearDown(container.dispose);
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-online',
+            user: UserProfile(id: 1, email: 'amina@example.com', consentVersion: '1.0'),
+          ),
+        );
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+      UncontrolledProviderScope(
+        container: container,
         child: const MaterialApp(home: ScreeningWizardScreen()),
       ),
     );
@@ -453,10 +586,18 @@ void main() {
 
   testWidgets('LogBloodSugarScreen shows hypoglycemia alert when server flags reading low', (tester) async {
     final fakeApi = FakeDreamaApi()..nextGlucoseFlag = 'low';
+    final container = ProviderContainer(overrides: testProviderOverrides(fakeApi));
+    addTearDown(container.dispose);
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-online',
+            user: UserProfile(id: 1, email: 'amina@example.com', consentVersion: '1.0'),
+          ),
+        );
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+      UncontrolledProviderScope(
+        container: container,
         child: const MaterialApp(home: LogBloodSugarScreen()),
       ),
     );
@@ -486,8 +627,9 @@ void main() {
   testWidgets('ProfileScreen triggers NDPR data export and two-step account deletion', (tester) async {
     final fakeApi = FakeDreamaApi();
     final container = ProviderContainer(
-      overrides: [dreamaApiProvider.overrideWithValue(fakeApi)],
+      overrides: testProviderOverrides(fakeApi),
     );
+    addTearDown(container.dispose);
     container.read(sessionProvider.notifier).setAuthenticated(
           const AuthSession(
             token: 'tok-123',

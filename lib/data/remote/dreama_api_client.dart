@@ -4,11 +4,17 @@ import '../models/api_models.dart';
 
 /// Clean, human-actionable API exception (never exposes raw stack traces or health payloads).
 class DreamaApiException implements Exception {
-  const DreamaApiException(this.message, {this.statusCode, this.fieldErrors = const {}});
+  const DreamaApiException(
+    this.message, {
+    this.statusCode,
+    this.fieldErrors = const {},
+    this.isNetworkError = false,
+  });
 
   final String message;
   final int? statusCode;
   final Map<String, String> fieldErrors;
+  final bool isNetworkError;
 
   @override
   String toString() => message;
@@ -21,6 +27,7 @@ abstract class DreamaApi {
   Future<void> recordConsent(String token, {required String policyVersion});
   Future<Map<String, dynamic>> getCurrentRules();
   Future<ScreeningRecord> createScreening(String token, ScreeningInput input);
+  Future<List<SyncScreeningOutcome>> syncScreenings(String token, List<SyncScreeningPayload> items);
   Future<List<ScreeningRecord>> listScreenings(String token);
   Future<GlucoseLogEntry> createGlucoseLog(
     String token, {
@@ -30,6 +37,32 @@ abstract class DreamaApi {
     required DateTime loggedAt,
   });
   Future<List<GlucoseLogEntry>> listGlucoseLogs(String token);
+  Future<List<OgttRecord>> listOgtt(String token);
+  Future<OgttRecord> startOgtt(
+    String token, {
+    required bool pregnant,
+    required bool diagnosed,
+    required bool unwellToday,
+    required bool prepConfirmed,
+  });
+  Future<OgttRecord> recordOgttBaseline(
+    String token,
+    String id, {
+    required double value,
+    required String unit,
+    required String source,
+    required DateTime time,
+  });
+  Future<OgttRecord> markOgttDrinkStarted(String token, String id, DateTime drinkStartedAt);
+  Future<OgttRecord> recordOgttSecondReading(
+    String token,
+    String id, {
+    required double value,
+    required String unit,
+    required String source,
+    required DateTime time,
+  });
+  Future<OgttRecord> abandonOgtt(String token, String id, String reason);
   Future<UserProfile> getProfile(String token);
   Future<UserProfile> updateProfile(
     String token, {
@@ -109,25 +142,27 @@ class DioDreamaApiClient implements DreamaApi {
     }
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.connectionError) {
       return const DreamaApiException(
         'Could not connect to Dreama right now. Check your internet connection and try again.',
+        isNetworkError: true,
       );
     }
     return DreamaApiException(
       'Unable to complete that request right now. Please try again.',
       statusCode: status,
+      isNetworkError: status == null,
     );
   }
 
   @override
   Future<int> requestOtp({required String email, String language = 'en'}) async {
     try {
-      final body = <String, dynamic>{
-        'email': email.trim(),
-        'language': language,
-      };
-      final res = await _dio.post<Map<String, dynamic>>('/auth/request-otp', data: body);
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/auth/request-otp',
+        data: {'email': email.trim(), 'language': language},
+      );
       return (res.data?['expires_in_seconds'] as num?)?.toInt() ?? 600;
     } on DioException catch (e) {
       throw _mapError(e);
@@ -141,12 +176,10 @@ class DioDreamaApiClient implements DreamaApi {
     String language = 'en',
   }) async {
     try {
-      final body = <String, dynamic>{
-        'email': email.trim(),
-        'code': code,
-        'language': language,
-      };
-      final res = await _dio.post<Map<String, dynamic>>('/auth/verify-otp', data: body);
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/auth/verify-otp',
+        data: {'email': email.trim(), 'code': code, 'language': language},
+      );
       final data = res.data ?? const <String, dynamic>{};
       final token = data['token'] as String? ?? '';
       final userMap = _unwrapObject(data['user']);
@@ -203,6 +236,27 @@ class DioDreamaApiClient implements DreamaApi {
   }
 
   @override
+  Future<List<SyncScreeningOutcome>> syncScreenings(
+    String token,
+    List<SyncScreeningPayload> items,
+  ) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/screenings/sync',
+        data: {'items': items.map((e) => e.toJson()).toList()},
+        options: _auth(token),
+      );
+      final results = (res.data?['results'] as List?) ?? const [];
+      return results
+          .whereType<Map<String, dynamic>>()
+          .map(SyncScreeningOutcome.fromApiJson)
+          .toList();
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
   Future<List<ScreeningRecord>> listScreenings(String token) async {
     try {
       final res = await _dio.get<dynamic>('/screenings', options: _auth(token));
@@ -242,6 +296,125 @@ class DioDreamaApiClient implements DreamaApi {
     try {
       final res = await _dio.get<dynamic>('/glucose-logs', options: _auth(token));
       return _unwrapList(res.data).map(GlucoseLogEntry.fromApiJson).toList();
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<List<OgttRecord>> listOgtt(String token) async {
+    try {
+      final res = await _dio.get<dynamic>('/ogtt', options: _auth(token));
+      return _unwrapList(res.data).map(OgttRecord.fromApiJson).toList();
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<OgttRecord> startOgtt(
+    String token, {
+    required bool pregnant,
+    required bool diagnosed,
+    required bool unwellToday,
+    required bool prepConfirmed,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/ogtt',
+        data: {
+          'pregnant': pregnant,
+          'diagnosed': diagnosed,
+          'unwell_today': unwellToday,
+          'prep_confirmed': prepConfirmed,
+        },
+        options: _auth(token),
+      );
+      return OgttRecord.fromApiJson(_unwrapObject(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<OgttRecord> recordOgttBaseline(
+    String token,
+    String id, {
+    required double value,
+    required String unit,
+    required String source,
+    required DateTime time,
+  }) async {
+    try {
+      final res = await _dio.patch<Map<String, dynamic>>(
+        '/ogtt/$id/baseline',
+        data: {
+          'baseline_value': value,
+          'baseline_unit': unit,
+          'baseline_source': source,
+          'baseline_time': time.toUtc().toIso8601String(),
+        },
+        options: _auth(token),
+      );
+      return OgttRecord.fromApiJson(_unwrapObject(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<OgttRecord> markOgttDrinkStarted(
+    String token,
+    String id,
+    DateTime drinkStartedAt,
+  ) async {
+    try {
+      final res = await _dio.patch<Map<String, dynamic>>(
+        '/ogtt/$id/drink-started',
+        data: {'drink_started_at': drinkStartedAt.toUtc().toIso8601String()},
+        options: _auth(token),
+      );
+      return OgttRecord.fromApiJson(_unwrapObject(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<OgttRecord> recordOgttSecondReading(
+    String token,
+    String id, {
+    required double value,
+    required String unit,
+    required String source,
+    required DateTime time,
+  }) async {
+    try {
+      final res = await _dio.patch<Map<String, dynamic>>(
+        '/ogtt/$id/second-reading',
+        data: {
+          'second_value': value,
+          'second_unit': unit,
+          'second_source': source,
+          'second_time': time.toUtc().toIso8601String(),
+        },
+        options: _auth(token),
+      );
+      return OgttRecord.fromApiJson(_unwrapObject(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<OgttRecord> abandonOgtt(String token, String id, String reason) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/ogtt/$id/abandon',
+        data: {'abandon_reason': reason},
+        options: _auth(token),
+      );
+      return OgttRecord.fromApiJson(_unwrapObject(res.data));
     } on DioException catch (e) {
       throw _mapError(e);
     }

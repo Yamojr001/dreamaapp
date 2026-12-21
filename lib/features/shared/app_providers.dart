@@ -1,15 +1,74 @@
-import 'dart:convert';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/dreama_strings.dart';
+import '../../core/notifications/ogtt_notification_service.dart';
+import '../../data/local/dreama_crypto.dart';
+import '../../data/local/dreama_database.dart';
 import '../../data/models/api_models.dart';
 import '../../data/reference/nigeria_locations.dart';
 import '../../data/remote/dreama_api_client.dart';
-import '../../domain/drid/rule_set.dart';
+import '../../data/repositories/offline_sync_repository.dart';
+import '../../data/repositories/ogtt_repository.dart';
+import '../../data/repositories/rules_cache_repository.dart';
+import '../../domain/drid/screening_models.dart';
 import '../../domain/drid/scoring_engine.dart';
+
+/// Injectable clock for deterministic timer & rule-age testing.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// Active API client — defaults to live Laravel v1 API via Dio; overridable in tests.
 final dreamaApiProvider = Provider<DreamaApi>((ref) => DioDreamaApiClient());
+
+/// Secure storage for AES-256-GCM local encryption key (overridable with InMemoryKeyStore in tests).
+final dreamaKeyStoreProvider = Provider<DreamaKeyStore>((ref) => FlutterSecureKeyStore());
+
+/// AES-256-GCM local payload cipher.
+final dreamaCryptoProvider = Provider<DreamaCrypto>(
+  (ref) => DreamaCrypto(ref.watch(dreamaKeyStoreProvider)),
+);
+
+/// Encrypted Drift SQLite database (overridable with DreamaDatabase.inMemory() in tests).
+final dreamaDatabaseProvider = Provider<DreamaDatabase>((ref) {
+  final db = DreamaDatabase.openFile();
+  ref.onDispose(db.close);
+  return db;
+});
+
+/// Local OGTT notification scheduler (overridable with InMemoryOgttNotificationService in tests).
+final ogttNotificationServiceProvider = Provider<OgttNotificationService>(
+  (ref) => FlutterLocalOgttNotificationService(),
+);
+
+/// Cached DRID v2 rules repository (fetches GET /v1/rules/current into Drift with staleness tracking).
+final rulesCacheRepositoryProvider = Provider<RulesCacheRepository>(
+  (ref) => RulesCacheRepository(
+    db: ref.watch(dreamaDatabaseProvider),
+    api: ref.watch(dreamaApiProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+
+/// Offline-first screening & glucose log repository + sync reconciler.
+final offlineSyncRepositoryProvider = Provider<OfflineSyncRepository>(
+  (ref) => OfflineSyncRepository(
+    db: ref.watch(dreamaDatabaseProvider),
+    crypto: ref.watch(dreamaCryptoProvider),
+    api: ref.watch(dreamaApiProvider),
+    rulesCache: ref.watch(rulesCacheRepositoryProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+
+/// Persisted 2-hour OGTT repository.
+final ogttRepositoryProvider = Provider<OgttRepository>(
+  (ref) => OgttRepository(
+    db: ref.watch(dreamaDatabaseProvider),
+    crypto: ref.watch(dreamaCryptoProvider),
+    api: ref.watch(dreamaApiProvider),
+    rulesCache: ref.watch(rulesCacheRepositoryProvider),
+    notifications: ref.watch(ogttNotificationServiceProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
 
 /// Active language code: 'en' (English) or 'ha' (Hausa).
 final languageProvider = StateProvider<String>((ref) => 'en');
@@ -32,18 +91,13 @@ final nigeriaStatesProvider = FutureProvider<List<NigeriaStateEntry>>(
   (ref) => NigeriaLocationsRepository.load(),
 );
 
-ScoringEngine? _cachedLocalEngine;
-
-/// Bundled DRID v2.0.0 RuleSet + ScoringEngine (used in Phase 3 ONLY for local safety gates G1/G2/alerts).
+/// Active cached rules state (engine + staleness flag).
 final localScoringEngineProvider = FutureProvider<ScoringEngine>((ref) async {
-  if (_cachedLocalEngine != null) return _cachedLocalEngine!;
-  final raw = await rootBundle.loadString('assets/rules/drid-2.0.0.json');
-  final map = jsonDecode(raw) as Map<String, dynamic>;
-  _cachedLocalEngine = ScoringEngine(RuleSet.fromJson(map));
-  return _cachedLocalEngine!;
+  final state = await ref.watch(rulesCacheRepositoryProvider).loadLocal();
+  return state.engine;
 });
 
-/// Application session state (auth token, user profile, monitoring mode, history, logs).
+/// Application session state (auth token, user profile, offline sync state, history, logs, OGTT).
 class DreamaSessionState {
   const DreamaSessionState({
     this.token,
@@ -51,10 +105,15 @@ class DreamaSessionState {
     this.monitoringMode = false,
     this.screenings = const [],
     this.glucoseLogs = const [],
+    this.ogttTests = const [],
+    this.activeOgtt,
     this.loadingHistory = false,
     this.loadingLogs = false,
+    this.syncing = false,
+    this.isRulesStale = false,
     this.historyError,
     this.logsError,
+    this.syncError,
   });
 
   final String? token;
@@ -62,15 +121,27 @@ class DreamaSessionState {
   final bool monitoringMode;
   final List<ScreeningRecord> screenings;
   final List<GlucoseLogEntry> glucoseLogs;
+  final List<OgttRecord> ogttTests;
+  final OgttRecord? activeOgtt;
   final bool loadingHistory;
   final bool loadingLogs;
+  final bool syncing;
+  final bool isRulesStale;
   final String? historyError;
   final String? logsError;
+  final String? syncError;
 
   bool get isSignedIn => token != null && token!.isNotEmpty && user != null;
 
   ScreeningRecord? get latestScreening => screenings.isEmpty ? null : screenings.first;
   GlucoseLogEntry? get latestGlucoseLog => glucoseLogs.isEmpty ? null : glucoseLogs.first;
+
+  int get pendingSyncCount =>
+      screenings.where((s) => s.pendingSync).length +
+      glucoseLogs.where((g) => g.pendingSync).length;
+
+  List<ScreeningRecord> get activeMismatches =>
+      screenings.where((s) => s.provisionalMismatch && !s.mismatchDismissed).toList();
 
   DreamaSessionState copyWith({
     String? token,
@@ -78,12 +149,19 @@ class DreamaSessionState {
     bool? monitoringMode,
     List<ScreeningRecord>? screenings,
     List<GlucoseLogEntry>? glucoseLogs,
+    List<OgttRecord>? ogttTests,
+    OgttRecord? activeOgtt,
+    bool clearActiveOgtt = false,
     bool? loadingHistory,
     bool? loadingLogs,
+    bool? syncing,
+    bool? isRulesStale,
     String? historyError,
     String? logsError,
+    String? syncError,
     bool clearHistoryError = false,
     bool clearLogsError = false,
+    bool clearSyncError = false,
   }) =>
       DreamaSessionState(
         token: token ?? this.token,
@@ -91,10 +169,15 @@ class DreamaSessionState {
         monitoringMode: monitoringMode ?? this.monitoringMode,
         screenings: screenings ?? this.screenings,
         glucoseLogs: glucoseLogs ?? this.glucoseLogs,
+        ogttTests: ogttTests ?? this.ogttTests,
+        activeOgtt: clearActiveOgtt ? null : (activeOgtt ?? this.activeOgtt),
         loadingHistory: loadingHistory ?? this.loadingHistory,
         loadingLogs: loadingLogs ?? this.loadingLogs,
+        syncing: syncing ?? this.syncing,
+        isRulesStale: isRulesStale ?? this.isRulesStale,
         historyError: clearHistoryError ? null : (historyError ?? this.historyError),
         logsError: clearLogsError ? null : (logsError ?? this.logsError),
+        syncError: clearSyncError ? null : (syncError ?? this.syncError),
       );
 }
 
@@ -104,10 +187,42 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
   final Ref _ref;
 
   DreamaApi get _api => _ref.read(dreamaApiProvider);
+  OfflineSyncRepository get _syncRepo => _ref.read(offlineSyncRepositoryProvider);
+  RulesCacheRepository get _rulesCache => _ref.read(rulesCacheRepositoryProvider);
+  OgttRepository get _ogttRepo => _ref.read(ogttRepositoryProvider);
 
   void setAuthenticated(AuthSession session) {
     state = state.copyWith(token: session.token, user: session.user);
     _ref.read(languageProvider.notifier).state = session.user.language;
+  }
+
+  /// App startup / shell bootstrap:
+  /// 1. Hydrates local Drift history, glucose logs, and active OGTT immediately (offline-first).
+  /// 2. Refreshes /v1/rules/current and checks rule staleness.
+  /// 3. Syncs any pending offline screenings/logs and merges server history.
+  Future<void> bootstrapSessionData() async {
+    await _loadLocalState();
+    final rulesState = await _rulesCache.refreshOrLoad();
+    state = state.copyWith(isRulesStale: rulesState.isStale);
+
+    final token = state.token;
+    if (token != null && token.isNotEmpty) {
+      await syncPendingAndRefresh();
+    }
+  }
+
+  Future<void> _loadLocalState() async {
+    final localScreenings = await _syncRepo.loadLocalScreenings();
+    final localLogs = await _syncRepo.loadLocalGlucoseLogs();
+    final activeOgtt = await _ogttRepo.loadActiveOgtt();
+    final localOgtt = await _ogttRepo.loadLocalOgttTests();
+    state = state.copyWith(
+      screenings: localScreenings,
+      glucoseLogs: localLogs,
+      ogttTests: localOgtt,
+      activeOgtt: activeOgtt,
+      clearActiveOgtt: activeOgtt == null,
+    );
   }
 
   Future<void> recordConsent({String policyVersion = '1.0'}) async {
@@ -146,23 +261,87 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     state = state.copyWith(monitoringMode: enabled);
   }
 
-  void prependScreening(ScreeningRecord record) {
+  Future<ScreeningRecord> submitScreening(ScreeningInput input) async {
+    final record = await _syncRepo.submitScreening(
+      token: state.token,
+      input: input,
+    );
+    final rulesState = await _rulesCache.loadLocal();
+    final updatedList = await _syncRepo.loadLocalScreenings();
     state = state.copyWith(
-      screenings: [record, ...state.screenings],
+      screenings: updatedList,
+      isRulesStale: rulesState.isStale,
       monitoringMode: record.result.kind == 'monitoring' ? true : state.monitoringMode,
+    );
+    return record;
+  }
+
+  Future<GlucoseLogEntry> logGlucose({
+    required double value,
+    required String unit,
+    required String context,
+    required DateTime loggedAt,
+  }) async {
+    final entry = await _syncRepo.logGlucose(
+      token: state.token,
+      value: value,
+      unit: unit,
+      context: context,
+      loggedAt: loggedAt,
+    );
+    final updatedLogs = await _syncRepo.loadLocalGlucoseLogs();
+    state = state.copyWith(glucoseLogs: updatedLogs);
+    return entry;
+  }
+
+  Future<SyncRunSummary?> syncPendingAndRefresh() async {
+    final token = state.token;
+    if (token == null || token.isEmpty) return null;
+    state = state.copyWith(syncing: true, clearSyncError: true, clearHistoryError: true);
+    try {
+      final summary = await _syncRepo.syncAllPending(token);
+      final refreshedScreenings = await _syncRepo.refreshScreeningsFromServer(token);
+      final refreshedLogs = await _syncRepo.refreshGlucoseLogsFromServer(token);
+      final rulesState = await _rulesCache.refreshOrLoad();
+      state = state.copyWith(
+        screenings: refreshedScreenings,
+        glucoseLogs: refreshedLogs,
+        isRulesStale: rulesState.isStale,
+        syncing: false,
+      );
+      return summary;
+    } catch (e) {
+      // Keep local Drift data visible even when offline/erroring
+      await _loadLocalState();
+      state = state.copyWith(syncing: false, syncError: e.toString());
+      return null;
+    }
+  }
+
+  Future<void> dismissMismatch(String clientUuid) async {
+    await _syncRepo.dismissMismatch(clientUuid);
+    final updated = await _syncRepo.loadLocalScreenings();
+    state = state.copyWith(screenings: updated);
+  }
+
+  Future<void> refreshOgttState() async {
+    final active = await _ogttRepo.loadActiveOgtt();
+    final all = await _ogttRepo.loadLocalOgttTests();
+    state = state.copyWith(
+      activeOgtt: active,
+      clearActiveOgtt: active == null,
+      ogttTests: all,
     );
   }
 
-  void prependGlucoseLog(GlucoseLogEntry entry) {
-    state = state.copyWith(glucoseLogs: [entry, ...state.glucoseLogs]);
-  }
-
   Future<void> refreshScreenings() async {
+    await _loadLocalState();
     final token = state.token;
-    if (token == null) return;
+    if (token == null || token.isEmpty) return;
     state = state.copyWith(loadingHistory: true, clearHistoryError: true);
     try {
-      final list = await _api.listScreenings(token);
+      await _syncRepo.syncAllPending(token);
+      final list = await _syncRepo.refreshScreeningsFromServer(token);
       state = state.copyWith(screenings: list, loadingHistory: false);
     } catch (e) {
       state = state.copyWith(loadingHistory: false, historyError: e.toString());
@@ -170,11 +349,13 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
   }
 
   Future<void> refreshGlucoseLogs() async {
+    await _loadLocalState();
     final token = state.token;
-    if (token == null) return;
+    if (token == null || token.isEmpty) return;
     state = state.copyWith(loadingLogs: true, clearLogsError: true);
     try {
-      final list = await _api.listGlucoseLogs(token);
+      await _syncRepo.syncAllPending(token);
+      final list = await _syncRepo.refreshGlucoseLogsFromServer(token);
       state = state.copyWith(glucoseLogs: list, loadingLogs: false);
     } catch (e) {
       state = state.copyWith(loadingLogs: false, logsError: e.toString());
@@ -187,9 +368,10 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       try {
         await _api.logout(token);
       } catch (_) {
-        // Proceed with local session clear even if network fails on logout.
+        // Proceed with local cleanup even if network fails.
       }
     }
+    await _ref.read(dreamaDatabaseProvider).clearUserData();
     state = const DreamaSessionState();
   }
 }

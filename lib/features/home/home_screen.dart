@@ -10,9 +10,16 @@ class HomeScreen extends ConsumerWidget {
   const HomeScreen({
     super.key,
     required this.onStartScreening,
+    required this.onOpenOgtt,
   });
 
   final VoidCallback onStartScreening;
+  final VoidCallback onOpenOgtt;
+
+  String _formatWallTime(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,9 +30,10 @@ class HomeScreen extends ConsumerWidget {
 
     final s = ref.watch(stringsProvider);
     final latest = session.latestScreening;
+    final activeOgtt = session.activeOgtt;
 
     return RefreshIndicator(
-      onRefresh: () => ref.read(sessionProvider.notifier).refreshScreenings(),
+      onRefresh: () => ref.read(sessionProvider.notifier).syncPendingAndRefresh(),
       child: ListView(
         padding: const EdgeInsets.all(DreamaSpacing.s2xl),
         children: [
@@ -34,6 +42,73 @@ class HomeScreen extends ConsumerWidget {
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: DreamaColors.ink),
           ),
           const SizedBox(height: DreamaSpacing.lg),
+          if (session.isRulesStale) ...[
+            DreamaInfoNotice(message: s.staleRulesWarning, icon: Icons.update_sharp),
+            const SizedBox(height: DreamaSpacing.md),
+          ],
+          if (session.pendingSyncCount > 0) ...[
+            Container(
+              key: const Key('home_pending_sync_banner'),
+              padding: const EdgeInsets.all(DreamaSpacing.md),
+              decoration: BoxDecoration(
+                color: DreamaColors.duskIndigoTint,
+                border: Border.all(color: DreamaColors.duskIndigo),
+                borderRadius: BorderRadius.circular(DreamaRadius.standard),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_upload_sharp, size: 20, color: DreamaColors.duskIndigo),
+                  const SizedBox(width: DreamaSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      '${session.pendingSyncCount} offline record(s) waiting to sync.',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('home_sync_now_button'),
+                    onPressed: session.syncing
+                        ? null
+                        : () => ref.read(sessionProvider.notifier).syncPendingAndRefresh(),
+                    child: Text(session.syncing ? 'Syncing…' : s.syncNowCta),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: DreamaSpacing.md),
+          ],
+          for (final mismatch in session.activeMismatches) ...[
+            Container(
+              key: Key('home_mismatch_banner_${mismatch.clientUuid}'),
+              padding: const EdgeInsets.all(DreamaSpacing.md),
+              decoration: BoxDecoration(
+                color: DreamaColors.riskModerateTint,
+                border: Border.all(color: DreamaColors.riskModerate),
+                borderRadius: BorderRadius.circular(DreamaRadius.standard),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    mismatch.previousTier != null && mismatch.result.tierName != null
+                        ? '${s.syncChangedNotice} (${s.tierLabel(mismatch.previousTier!)} → ${s.tierLabel(mismatch.result.tierName!)})'
+                        : s.syncChangedNotice,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                  ),
+                  const SizedBox(height: DreamaSpacing.xs),
+                  TextButton(
+                    onPressed: () {
+                      if (mismatch.clientUuid != null) {
+                        ref.read(sessionProvider.notifier).dismissMismatch(mismatch.clientUuid!);
+                      }
+                    },
+                    child: const Text('Dismiss'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: DreamaSpacing.md),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(DreamaSpacing.lg),
@@ -62,6 +137,13 @@ class HomeScreen extends ConsumerWidget {
                       children: [
                         if (latest.result.kind == 'result' && latest.result.tierName != null) ...[
                           DreamaRiskBadge(tierName: latest.result.tierName!),
+                          if (latest.result.source == 'device') ...[
+                            const SizedBox(height: DreamaSpacing.xs),
+                            Text(
+                              s.provisionalBanner,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: DreamaColors.duskIndigo),
+                            ),
+                          ],
                           const SizedBox(height: DreamaSpacing.md),
                           if (latest.result.score != null)
                             Text(
@@ -106,6 +188,8 @@ class HomeScreen extends ConsumerWidget {
                                 builder: (_) => ScreeningResultScreen(
                                   result: latest.result,
                                   referenceId: latest.referenceId,
+                                  provisionalMismatch: latest.provisionalMismatch,
+                                  previousTier: latest.previousTier,
                                 ),
                               ),
                             );
@@ -137,8 +221,16 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: DreamaSpacing.xs),
                   Text(
-                    s.ogttCardBody,
+                    activeOgtt != null && activeOgtt.dueAt != null
+                        ? 'Active 2-hour OGTT in progress. Second reading due at ${_formatWallTime(activeOgtt.dueAt!)}.'
+                        : s.ogttCardBody,
                     style: const TextStyle(fontSize: 14, color: DreamaColors.mutedText, height: 1.45),
+                  ),
+                  const SizedBox(height: DreamaSpacing.md),
+                  OutlinedButton(
+                    key: const Key('home_open_ogtt_button'),
+                    onPressed: onOpenOgtt,
+                    child: Text(activeOgtt != null ? s.resumeOgttCta : s.startOgttCta),
                   ),
                 ],
               ),

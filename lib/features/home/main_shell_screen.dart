@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
 import '../history/history_screen.dart';
+import '../ogtt/ogtt_flow_screen.dart';
 import '../profile/profile_screen.dart';
 import '../screening/screening_wizard_screen.dart';
 import '../shared/app_providers.dart';
@@ -22,9 +23,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      final notifier = ref.read(sessionProvider.notifier);
-      notifier.refreshScreenings();
-      notifier.refreshGlucoseLogs();
+      ref.read(sessionProvider.notifier).bootstrapSessionData();
     });
   }
 
@@ -44,12 +43,20 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     );
   }
 
+  void _openOgttFlow() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const OgttFlowScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
 
     final body = switch (_tabIndex) {
-      0 => HomeScreen(onStartScreening: _openScreeningWizard),
+      0 => HomeScreen(onStartScreening: _openScreeningWizard, onOpenOgtt: _openOgttFlow),
       1 => _ScreenLauncherTab(onStartScreening: _openScreeningWizard),
       2 => HistoryScreen(onStartScreening: _openScreeningWizard),
       _ => const ProfileScreen(),

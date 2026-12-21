@@ -20,10 +20,12 @@ class ScreeningWizardScreen extends ConsumerStatefulWidget {
     super.key,
     this.onSwitchToMonitoring,
     this.onCompleted,
+    this.initialOgttOverall,
   });
 
   final VoidCallback? onSwitchToMonitoring;
   final VoidCallback? onCompleted;
+  final String? initialOgttOverall;
 
   @override
   ConsumerState<ScreeningWizardScreen> createState() => _ScreeningWizardScreenState();
@@ -160,18 +162,12 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
           widget.onSwitchToMonitoring!();
           return;
         }
-        // Also record monitoring gate on server if signed in, then pop
-        final session = ref.read(sessionProvider);
-        if (session.isSignedIn) {
-          try {
-            final record = await ref.read(dreamaApiProvider).createScreening(
-                  session.token!,
-                  const ScreeningInput(diagnosed: true, emergencySymptoms: false),
-                );
-            ref.read(sessionProvider.notifier).prependScreening(record);
-          } catch (_) {
-            // Do not block monitoring switch if network fails
-          }
+        try {
+          await ref.read(sessionProvider.notifier).submitScreening(
+                const ScreeningInput(diagnosed: true, emergencySymptoms: false),
+              );
+        } catch (_) {
+          // Do not block monitoring switch
         }
         if (mounted && Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
@@ -441,6 +437,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       classicSymptoms: _classicSymptoms.toList(),
       supportingSymptoms: _supportingSymptoms.toList(),
       suddenOnset: _classicSymptoms.isNotEmpty ? _suddenOnset : null,
+      ogttOverall: widget.initialOgttOverall,
     );
   }
 
@@ -451,19 +448,17 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
     });
 
     final input = _buildInput();
-    final session = ref.read(sessionProvider);
-    final api = ref.read(dreamaApiProvider);
 
     try {
-      final token = session.token ?? '';
-      final record = await api.createScreening(token, input);
-      ref.read(sessionProvider.notifier).prependScreening(record);
+      final record = await ref.read(sessionProvider.notifier).submitScreening(input);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => ScreeningResultScreen(
             result: record.result,
             referenceId: record.referenceId,
+            provisionalMismatch: record.provisionalMismatch,
+            previousTier: record.previousTier,
             onPrimaryAction: () {
               widget.onCompleted?.call();
               if (Navigator.of(context).canPop()) Navigator.of(context).pop();

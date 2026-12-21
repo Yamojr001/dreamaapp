@@ -47,6 +47,40 @@ class DreamaStrings {
         'Estimated, will be checked when you are online.',
         'Ƙiyasi ne kawai; za a sake duba shi idan an haɗu da intanet.',
       );
+  String get syncChangedNotice => _contract(
+        'app',
+        'sync_changed_notice',
+        'Your screening result was updated after syncing with Dreama.',
+        'An sabunta sakamakon tantancewar ku bayan an haɗa da uwar garken Dreama.',
+      );
+  String get ogttDisclaimer => _contract(
+        'app',
+        'ogtt_disclaimer',
+        'This is a screening record and does not replace a clinical diagnosis.',
+        'Wannan bayanin gwajin tantancewa ne kuma ba ya maye gurbin binciken likita.',
+      );
+  String get ogttFastingPrep => _contract(
+        'ogtt',
+        'fasting_prep',
+        'Fast for 8 to 14 hours before your first reading (water is fine).',
+        'Ku yi azumi na awanni 8 zuwa 14 kafin gwajin farko (ana iya shan ruwa).',
+      );
+  String get ogttLateNote => _contract(
+        'ogtt',
+        'late_note',
+        'Your second reading was taken more than 10 minutes after the 2-hour mark, so this result may be less reliable.',
+        "An ɗauki gwaji na biyu fiye da mintuna 10 bayan sa'o'i 2, saboda haka sakamakon na iya zama ƙasa da inganci.",
+      );
+  String ogttCategoryLabel(String? category) => switch (category) {
+        'diabetes' => _pick('Diabetes range', 'Matakin cutar siga'),
+        'prediabetes' => _pick('Prediabetes range', 'Kusa da cutar siga'),
+        _ => _pick('Normal', 'Daidai'),
+      };
+  String get staleRulesWarning => _pick(
+        'Your offline rules file is out of date. Connect to the internet before treating a new screening result as final.',
+        'Fayil ɗin dokokin tantancewa ya tsufa. Haɗa da intanet kafin a ɗauki sabon sakamako a matsayin na ƙarshe.',
+      );
+  String get syncNowCta => _pick('Sync now', 'Haɗa yanzu');
 
   // --- Risk tiers & confidence ---
   String tierLabel(String tier) => switch (tier) {
@@ -335,9 +369,11 @@ class DreamaStrings {
   String get switchToScreening => _pick('Switch to risk screening mode', 'Koma yanayin tantance haɗari');
   String get ogttCardTitle => _pick('2-hour glucose drink test (OGTT)', 'Gwajin ruwan sukari na saʼoʼi 2 (OGTT)');
   String get ogttCardBody => _pick(
-        'Guided fasting and 2-hour timer flow. Coming next in Phase 5.',
-        'Tsarin gwajin azumi da lokacin saʼoʼi 2. Yana zuwa a mataki na 5.',
+        'Guided 8 to 14 hour fasting check, Reading 1, persisted 2-hour timer, and Reading 2.',
+        'Tsarin gwajin azumin awanni 8 zuwa 14, gwaji na 1, lokacin saʼoʼi 2, da gwaji na 2.',
       );
+  String get startOgttCta => _pick('Start 2-hour OGTT', 'Fara gwajin OGTT na saʼoʼi 2');
+  String get resumeOgttCta => _pick('Resume active OGTT timer', 'Ci gaba da lokacin OGTT');
 
   String get monitoringTitle => _pick('Blood sugar monitoring', 'Bibiyar sukarin jini');
   String get logBloodSugarCta => _pick('Log blood sugar', 'Rubuta sukarin jini');

@@ -85,19 +85,15 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
       _error = null;
     });
 
-    final token = ref.read(sessionProvider).token ?? '';
-    final api = ref.read(dreamaApiProvider);
     final unitStr = _confirmedUnit == GlucoseUnitType.mmol ? 'mmol' : 'mgdl';
 
     try {
-      final entry = await api.createGlucoseLog(
-        token,
-        value: val,
-        unit: unitStr,
-        context: _context,
-        loggedAt: DateTime.now().toUtc(),
-      );
-      ref.read(sessionProvider.notifier).prependGlucoseLog(entry);
+      final entry = await ref.read(sessionProvider.notifier).logGlucose(
+            value: val,
+            unit: unitStr,
+            context: _context,
+            loggedAt: ref.read(clockProvider)().toUtc(),
+          );
       if (!mounted) return;
 
       if (entry.flagged == 'low' || entry.flagged == 'very_high') {
@@ -105,7 +101,11 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => ScreeningResultScreen(
-              result: ScreeningResult.alert(alertType, 'drid-2.0.0', source: 'server'),
+              result: ScreeningResult.alert(
+                alertType,
+                'drid-2.0.0',
+                source: entry.pendingSync ? 'device' : 'server',
+              ),
             ),
           ),
         );

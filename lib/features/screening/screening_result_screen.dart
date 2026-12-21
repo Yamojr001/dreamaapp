@@ -126,12 +126,16 @@ class ScreeningResultScreen extends ConsumerWidget {
     super.key,
     required this.result,
     this.referenceId,
+    this.provisionalMismatch = false,
+    this.previousTier,
     this.onPrimaryAction,
     this.onSecondaryAction,
   });
 
   final ScreeningResult result;
   final String? referenceId;
+  final bool provisionalMismatch;
+  final String? previousTier;
   final VoidCallback? onPrimaryAction;
   final VoidCallback? onSecondaryAction;
 
@@ -313,6 +317,33 @@ class ScreeningResultScreen extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         s.provisionalBanner,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: DreamaSpacing.lg),
+            ],
+            if (provisionalMismatch) ...[
+              Container(
+                key: const Key('result_sync_mismatch_banner'),
+                padding: const EdgeInsets.all(DreamaSpacing.md),
+                decoration: BoxDecoration(
+                  color: DreamaColors.riskModerateTint,
+                  border: Border.all(color: DreamaColors.riskModerate),
+                  borderRadius: BorderRadius.circular(DreamaRadius.standard),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.sync_problem_sharp, size: 20, color: DreamaColors.ink),
+                    const SizedBox(width: DreamaSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        previousTier != null
+                            ? '${s.syncChangedNotice} (${s.tierLabel(previousTier!)} → ${s.tierLabel(tier)})'
+                            : s.syncChangedNotice,
                         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: DreamaColors.ink),
                       ),
                     ),

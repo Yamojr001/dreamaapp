@@ -222,4 +222,18 @@ class ScreeningResult {
       source: (json['source'] as String?) ?? 'server',
     );
   }
+
+  Map<String, dynamic> toApiJson() => {
+        'kind': kind,
+        'alert_type': alertType,
+        'reason': reason,
+        'score': score,
+        'tier': tierName,
+        'tier_index': tierIndex,
+        'confidence': confidence,
+        'reasons': reasons,
+        'next_step_key': nextStepKey,
+        'engine_version': engineVersion,
+        'source': source,
+      };
 }

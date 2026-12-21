@@ -148,6 +148,8 @@ class _HistoryRow extends StatelessWidget {
             builder: (_) => ScreeningResultScreen(
               result: res,
               referenceId: record.referenceId,
+              provisionalMismatch: record.provisionalMismatch,
+              previousTier: record.previousTier,
             ),
           ),
         );
@@ -172,8 +174,8 @@ class _HistoryRow extends StatelessWidget {
                   const SizedBox(height: DreamaSpacing.xs),
                   Text(
                     res.score != null
-                        ? '$dateLabel · Score ${res.score} of 100 · $confidenceLabel'
-                        : '$dateLabel · ${record.referenceId}',
+                        ? '$dateLabel · Score ${res.score} of 100 · $confidenceLabel${record.pendingSync ? ' · Pending sync' : ''}'
+                        : '$dateLabel · ${record.referenceId}${record.pendingSync ? ' · Pending sync' : ''}',
                     style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText),
                   ),
                 ],
