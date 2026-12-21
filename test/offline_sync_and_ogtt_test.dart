@@ -182,6 +182,23 @@ class ToggleableNetworkApi implements DreamaApi {
       AuthSession(token: 'tok', user: UserProfile(id: 1, email: email));
 
   @override
+  Future<PasswordLoginResult> loginWithPassword({
+    required String identifier,
+    required String password,
+    String? otpCode,
+    String language = 'en',
+  }) async =>
+      const PasswordLoginResult(requiresTwoFactor: true, maskedEmail: 'a***@b.com');
+
+  @override
+  Future<UserProfile> updatePassword(
+    String token, {
+    String? currentPassword,
+    required String password,
+  }) async =>
+      const UserProfile(id: 1, email: 'a@b.com', hasPassword: true);
+
+  @override
   Future<void> logout(String token) async {}
 
   @override
@@ -191,7 +208,15 @@ class ToggleableNetworkApi implements DreamaApi {
   Future<UserProfile> getProfile(String token) async => const UserProfile(id: 1, email: 'a@b.com');
 
   @override
-  Future<UserProfile> updateProfile(String token, {String? name, String? language, String? state, String? lga}) async =>
+  Future<UserProfile> updateProfile(
+    String token, {
+    String? name,
+    String? username,
+    String? gender,
+    String? language,
+    String? state,
+    String? lga,
+  }) async =>
       const UserProfile(id: 1, email: 'a@b.com');
 
   @override

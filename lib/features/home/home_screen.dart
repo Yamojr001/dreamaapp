@@ -37,6 +37,13 @@ class HomeScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(DreamaSpacing.s2xl),
         children: [
+          if (session.user != null && session.user!.displayName.isNotEmpty) ...[
+            Text(
+              s.pinWelcomeBack(session.user!.displayName),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: DreamaColors.duskIndigo),
+            ),
+            const SizedBox(height: 2),
+          ],
           Text(
             s.homeGreeting,
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: DreamaColors.ink),
@@ -61,7 +68,7 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(width: DreamaSpacing.sm),
                   Expanded(
                     child: Text(
-                      '${session.pendingSyncCount} offline record(s) waiting to sync.',
+                      s.pendingSyncBanner(session.pendingSyncCount),
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: DreamaColors.ink),
                     ),
                   ),
@@ -70,7 +77,7 @@ class HomeScreen extends ConsumerWidget {
                     onPressed: session.syncing
                         ? null
                         : () => ref.read(sessionProvider.notifier).syncPendingAndRefresh(),
-                    child: Text(session.syncing ? 'Syncing…' : s.syncNowCta),
+                    child: Text(session.syncing ? s.syncingLabel : s.syncNowCta),
                   ),
                 ],
               ),
@@ -102,7 +109,7 @@ class HomeScreen extends ConsumerWidget {
                         ref.read(sessionProvider.notifier).dismissMismatch(mismatch.clientUuid!);
                       }
                     },
-                    child: const Text('Dismiss'),
+                    child: Text(s.dismissCta),
                   ),
                 ],
               ),
@@ -147,7 +154,7 @@ class HomeScreen extends ConsumerWidget {
                           const SizedBox(height: DreamaSpacing.md),
                           if (latest.result.score != null)
                             Text(
-                              'Score ${latest.result.score} of 100 · ${s.confidenceLabel(latest.result.confidence)}',
+                              '${s.scoreOf100(latest.result.score!)} · ${s.confidenceLabel(latest.result.confidence)}',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
@@ -194,7 +201,7 @@ class HomeScreen extends ConsumerWidget {
                               ),
                             );
                           },
-                          child: const Text('View full result'),
+                          child: Text(s.viewFullResultCta),
                         ),
                       ],
                     ),
@@ -222,7 +229,7 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: DreamaSpacing.xs),
                   Text(
                     activeOgtt != null && activeOgtt.dueAt != null
-                        ? 'Active 2-hour OGTT in progress. Second reading due at ${_formatWallTime(activeOgtt.dueAt!)}.'
+                        ? s.activeOgttDue(_formatWallTime(activeOgtt.dueAt!))
                         : s.ogttCardBody,
                     style: const TextStyle(fontSize: 14, color: DreamaColors.mutedText, height: 1.45),
                   ),

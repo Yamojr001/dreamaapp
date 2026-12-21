@@ -12,11 +12,15 @@ class VerifyCodeScreen extends ConsumerStatefulWidget {
   const VerifyCodeScreen({
     super.key,
     required this.email,
+    this.passwordFor2fa,
+    this.displayTarget,
     this.expiresInSeconds = 600,
     this.onOnboardingFinished,
   });
 
   final String email;
+  final String? passwordFor2fa;
+  final String? displayTarget;
   final int expiresInSeconds;
   final VoidCallback? onOnboardingFinished;
 
@@ -62,9 +66,10 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
   }
 
   Future<void> _verify() async {
+    final s = ref.read(stringsProvider);
     final code = _codeController.text.trim();
     if (!RegExp(r'^[0-9]{6}$').hasMatch(code)) {
-      setState(() => _error = 'Enter the 6-digit verification code sent to your email.');
+      setState(() => _error = s.errEnter6Digit);
       return;
     }
 
@@ -77,11 +82,24 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
     final api = ref.read(dreamaApiProvider);
 
     try {
-      final session = await api.verifyOtp(
-        email: widget.email,
-        code: code,
-        language: lang,
-      );
+      final session = widget.passwordFor2fa != null
+          ? (await api.loginWithPassword(
+              identifier: widget.email,
+              password: widget.passwordFor2fa!,
+              otpCode: code,
+              language: lang,
+            ))
+              .session
+          : await api.verifyOtp(
+              email: widget.email,
+              code: code,
+              language: lang,
+            );
+
+      if (session == null) {
+        throw Exception(s.errEnter6Digit);
+      }
+
       ref.read(sessionProvider.notifier).setAuthenticated(session);
 
       if (!mounted) return;
@@ -121,7 +139,15 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
     final api = ref.read(dreamaApiProvider);
     setState(() => _error = null);
     try {
-      await api.requestOtp(email: widget.email, language: lang);
+      if (widget.passwordFor2fa != null) {
+        await api.loginWithPassword(
+          identifier: widget.email,
+          password: widget.passwordFor2fa!,
+          language: lang,
+        );
+      } else {
+        await api.requestOtp(email: widget.email, language: lang);
+      }
       if (mounted) _startResendCountdown();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -139,7 +165,7 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),
           children: [
             Text(
-              'Enter the 6-digit code sent to ${widget.email}.',
+              s.verifyCodePrompt(widget.displayTarget ?? widget.email),
               style: const TextStyle(fontSize: 16, color: DreamaColors.mutedText, height: 1.5),
             ),
             const SizedBox(height: DreamaSpacing.s2xl),

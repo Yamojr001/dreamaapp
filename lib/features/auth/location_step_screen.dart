@@ -5,6 +5,7 @@ import '../../data/reference/nigeria_locations.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
 
+/// Post-consent profile setup: Name, Username, Gender (male skips pregnancy questions), State, and LGA.
 class LocationStepScreen extends ConsumerStatefulWidget {
   const LocationStepScreen({
     super.key,
@@ -18,10 +19,31 @@ class LocationStepScreen extends ConsumerStatefulWidget {
 }
 
 class _LocationStepScreenState extends ConsumerState<LocationStepScreen> {
+  final _nameCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
+  String? _gender; // 'male' | 'female'
   String? _selectedState;
   String? _selectedLga;
   bool _saving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = ref.read(sessionProvider).user;
+    _nameCtrl.text = user?.name ?? '';
+    _usernameCtrl.text = user?.username ?? '';
+    _gender = user?.gender;
+    _selectedState = user?.state;
+    _selectedLga = user?.lga;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _usernameCtrl.dispose();
+    super.dispose();
+  }
 
   void _finish() {
     if (widget.onOnboardingFinished != null) {
@@ -32,8 +54,10 @@ class _LocationStepScreenState extends ConsumerState<LocationStepScreen> {
   }
 
   Future<void> _save() async {
-    if (_selectedState == null || _selectedState!.isEmpty) {
-      setState(() => _error = 'Choose your state, or tap Skip for now.');
+    final name = _nameCtrl.text.trim();
+    final username = _usernameCtrl.text.trim().toLowerCase();
+    if (_selectedState == null && name.isEmpty && username.isEmpty && _gender == null) {
+      setState(() => _error = ref.read(stringsProvider).selectStateHint);
       return;
     }
 
@@ -44,6 +68,9 @@ class _LocationStepScreenState extends ConsumerState<LocationStepScreen> {
 
     try {
       await ref.read(sessionProvider.notifier).updateProfile(
+            name: name.isNotEmpty ? name : null,
+            username: username.isNotEmpty ? username : null,
+            gender: _gender,
             stateName: _selectedState,
             lga: _selectedLga,
           );
@@ -84,14 +111,52 @@ class _LocationStepScreenState extends ConsumerState<LocationStepScreen> {
             return ListView(
               padding: const EdgeInsets.all(DreamaSpacing.s2xl),
               children: [
+                DreamaFieldLabel(s.fullNameLabel),
+                TextField(
+                  key: const Key('onboarding_name_input'),
+                  controller: _nameCtrl,
+                  decoration: InputDecoration(hintText: s.fullNameHint),
+                ),
+                const SizedBox(height: DreamaSpacing.lg),
+                DreamaFieldLabel(s.usernameLabel, helper: s.usernameHelper),
+                TextField(
+                  key: const Key('onboarding_username_input'),
+                  controller: _usernameCtrl,
+                  autocorrect: false,
+                  decoration: InputDecoration(hintText: s.usernameHint),
+                ),
+                const SizedBox(height: DreamaSpacing.lg),
+                DreamaFieldLabel(s.genderLabel, helper: s.genderNote),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DreamaOptionTile(
+                        key: const Key('onboarding_gender_male'),
+                        label: s.male,
+                        selected: _gender == 'male',
+                        onTap: () => setState(() => _gender = 'male'),
+                      ),
+                    ),
+                    const SizedBox(width: DreamaSpacing.sm),
+                    Expanded(
+                      child: DreamaOptionTile(
+                        key: const Key('onboarding_gender_female'),
+                        label: s.female,
+                        selected: _gender == 'female',
+                        onTap: () => setState(() => _gender = 'female'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: DreamaSpacing.xl),
                 DreamaInfoNotice(message: s.locationNote),
-                const SizedBox(height: DreamaSpacing.s2xl),
+                const SizedBox(height: DreamaSpacing.lg),
                 DreamaFieldLabel(s.stateLabel),
                 DropdownButtonFormField<String>(
                   key: const Key('location_state_dropdown'),
                   initialValue: _selectedState,
                   isExpanded: true,
-                  decoration: const InputDecoration(hintText: 'Select state (36 states + FCT)'),
+                  decoration: InputDecoration(hintText: s.selectStateHint),
                   items: states
                       .map((entry) => DropdownMenuItem(value: entry.name, child: Text(entry.name)))
                       .toList(),
@@ -109,7 +174,7 @@ class _LocationStepScreenState extends ConsumerState<LocationStepScreen> {
                   key: const Key('location_lga_dropdown'),
                   initialValue: lgas.contains(_selectedLga) ? _selectedLga : null,
                   isExpanded: true,
-                  decoration: const InputDecoration(hintText: 'Select local government area'),
+                  decoration: InputDecoration(hintText: s.selectLgaHint),
                   items: lgas
                       .map((lga) => DropdownMenuItem(value: lga, child: Text(lga)))
                       .toList(),

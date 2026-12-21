@@ -64,6 +64,42 @@ class FakeDreamaApi implements DreamaApi {
   }
 
   @override
+  Future<PasswordLoginResult> loginWithPassword({
+    required String identifier,
+    required String password,
+    String? otpCode,
+    String language = 'en',
+  }) async {
+    if (otpCode == null || otpCode.isEmpty) {
+      return const PasswordLoginResult(
+        requiresTwoFactor: true,
+        maskedEmail: 'am***@example.com',
+      );
+    }
+    _user = UserProfile(
+      id: 1,
+      email: identifier.contains('@') ? identifier : 'amina@example.com',
+      username: identifier.contains('@') ? null : identifier,
+      language: language,
+      hasPassword: true,
+    );
+    return PasswordLoginResult(
+      requiresTwoFactor: false,
+      session: AuthSession(token: 'fake-2fa-token', user: _user),
+    );
+  }
+
+  @override
+  Future<UserProfile> updatePassword(
+    String token, {
+    String? currentPassword,
+    required String password,
+  }) async {
+    _user = _user.copyWith(hasPassword: true);
+    return _user;
+  }
+
+  @override
   Future<void> logout(String token) async {}
 
   @override
@@ -225,12 +261,21 @@ class FakeDreamaApi implements DreamaApi {
   Future<UserProfile> updateProfile(
     String token, {
     String? name,
+    String? username,
+    String? gender,
     String? language,
     String? state,
     String? lga,
   }) async {
     lastUpdatedState = state ?? lastUpdatedState;
-    _user = _user.copyWith(name: name, language: language, state: state, lga: lga);
+    _user = _user.copyWith(
+      name: name,
+      username: username,
+      gender: gender,
+      language: language,
+      state: state,
+      lga: lga,
+    );
     return _user;
   }
 
@@ -663,5 +708,121 @@ void main() {
 
     expect(fakeApi.deleteCalled, isTrue);
     expect(container.read(sessionProvider).isSignedIn, isFalse);
+  });
+
+  testWidgets('Male profile skips pregnancy question in ScreeningWizardScreen and translates questions to Hausa', (tester) async {
+    final fakeApi = FakeDreamaApi();
+    final container = ProviderContainer(
+      overrides: testProviderOverrides(fakeApi),
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async => container.dispose());
+    });
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-male',
+            user: UserProfile(
+              id: 2,
+              name: 'Ibrahim Musa',
+              username: 'ibrahim_m',
+              email: 'ibrahim@example.com',
+              gender: 'male',
+              language: 'ha',
+              consentVersion: '1.0',
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: ScreeningWizardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Hausa G1 question rendered
+    expect(find.text('Shin likita ya taɓa gaya muku cewa kuna da cutar siga?'), findsOneWidget);
+
+    await scrollAndTap(tester, find.byKey(const Key('g1_no')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+    await scrollAndTap(tester, find.byKey(const Key('g2_none')));
+    await scrollAndTap(tester, find.byKey(const Key('wizard_next_button')));
+
+    // Male saved profile pre-selected; pregnancy question is NEVER shown
+    expect(find.textContaining('Namiji'), findsOneWidget);
+    expect(find.byKey(const Key('r9_pregnant_yes')), findsNothing);
+  });
+
+  testWidgets('Quick re-login 4-digit PIN locks already-logged-in device session and unlocks with correct PIN', (tester) async {
+    final fakeApi = FakeDreamaApi();
+    final sharedKeyStore = InMemoryKeyStore();
+    final db = DreamaDatabase.inMemory();
+    final overrides = [
+      dreamaApiProvider.overrideWithValue(fakeApi),
+      dreamaKeyStoreProvider.overrideWithValue(sharedKeyStore),
+      dreamaDatabaseProvider.overrideWithValue(db),
+      ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+    ];
+
+    final container1 = ProviderContainer(overrides: overrides);
+    await tester.runAsync(() async {
+      container1.read(sessionProvider.notifier).setAuthenticated(
+            const AuthSession(
+              token: 'tok-persisted',
+              user: UserProfile(
+                id: 3,
+                name: 'Amina Yusuf',
+                username: 'amina_y',
+                email: 'amina@example.com',
+                gender: 'female',
+                consentVersion: '1.0',
+              ),
+            ),
+          );
+      await container1.read(sessionProvider.notifier).setDevicePin('1357');
+    });
+    container1.dispose();
+
+    // Cold reopen: DreamaApp hydrates persisted session and shows PinLockScreen
+    final db2 = DreamaDatabase.inMemory();
+    final container2 = ProviderContainer(
+      overrides: [
+        dreamaApiProvider.overrideWithValue(fakeApi),
+        dreamaKeyStoreProvider.overrideWithValue(sharedKeyStore),
+        dreamaDatabaseProvider.overrideWithValue(db2),
+        ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+      ],
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        container2.dispose();
+        await db.close();
+        await db2.close();
+      });
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container2,
+        child: const DreamaApp(),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unlock Dreama'), findsOneWidget);
+    expect(find.text('Welcome back, Amina Yusuf'), findsOneWidget);
+
+    // Enter correct 4-digit PIN 1-3-5-7
+    for (final d in const ['1', '3', '5', '7']) {
+      await tester.tap(find.byKey(Key('pin_key_$d')));
+      await tester.pump();
+    }
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unlock Dreama'), findsNothing);
+    expect(find.text('Your health summary'), findsOneWidget);
   });
 }

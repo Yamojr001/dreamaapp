@@ -409,4 +409,217 @@ class DreamaStrings {
   String get pregnancyTitle => _pick('Pregnancy care', 'Kula da masu ciki');
   String get pregnancyHeading => _pick('Speak to a clinic about diabetes screening', 'Tuntuɓi asibiti game da gwajin cutar siga');
   String get findAntenatalCta => _pick('Find an antenatal clinic', 'Nemo asibitin awo');
+
+  // --- Enhanced Auth (Username + Password+OTP 2FA), Gender, PIN, & Remaining UI ---
+  String get authModeOtp => _pick('Email code (OTP)', 'Lambar imel (OTP)');
+  String get authModePassword2fa => _pick('Password + OTP (2FA)', 'Kalmar sirri + OTP (2FA)');
+  String get identifierLabel => _pick('Email address or username', 'Adireshin imel ko sunan mai amfani');
+  String get identifierHint => _pick('amina@example.com or amina_yusuf', 'amina@example.com ko amina_yusuf');
+  String get passwordLabel => _pick('Password', 'Kalmar sirri');
+  String get passwordHint => _pick('Enter your password', 'Shigar da kalmar sirrin ku');
+  String get continue2faCta => _pick('Continue — send email OTP', 'Ci gaba — tura lambar imel (OTP)');
+  String verifyCodePrompt(String target) => _pick(
+        'Enter the 6-digit code sent to $target.',
+        'Shigar da lambar tabbatarwa mai lambobi 6 da aka tura zuwa $target.',
+      );
+  String get errInvalidIdentifier => _pick(
+        'Enter a valid email address or username (3 to 40 characters).',
+        'Shigar da ingantaccen adireshin imel ko sunan mai amfani.',
+      );
+  String get errEnterPassword => _pick('Enter your password.', 'Shigar da kalmar sirrin ku.');
+  String get errEnter6Digit => _pick(
+        'Enter the 6-digit verification code sent to your email.',
+        'Shigar da lambar tabbatarwa mai lambobi 6 da aka tura zuwa imel ɗin ku.',
+      );
+
+  // --- Profile: Name, Username, Gender, Password 2FA, Device PIN ---
+  String get accountHeading => _pick('Account', 'Asusu');
+  String get signedInFallback => _pick('Signed in', 'An shiga');
+  String consentPolicyVersion(String v) => _pick('Consent policy version: $v', 'Sigar amincewar sirri: $v');
+  String get personalDetailsTitle => _pick('Personal details', 'Bayanan kanka');
+  String get fullNameLabel => _pick('Full name', 'Cikakken suna');
+  String get fullNameHint => _pick('e.g. Amina Yusuf', 'misali Amina Yusuf');
+  String get usernameLabel => _pick('Username (optional)', 'Sunan mai amfani (ba dole ba)');
+  String get usernameHelper => _pick(
+        'Lets you sign in with your username instead of typing your full email.',
+        'Yana ba ku damar shiga da sunan mai amfani a maimakon rubuta cikakken imel.',
+      );
+  String get usernameHint => _pick('e.g. amina_yusuf', 'misali amina_yusuf');
+  String get genderLabel => _pick('Gender', 'Jinsi');
+  String get genderNote => _pick(
+        'Choosing Male automatically skips pregnancy questions during screening and OGTT.',
+        'Zaɓar Namiji yana cire tambayoyin ciki kai tsaye a lokacin tantancewa da OGTT.',
+      );
+  String get savePersonalCta => _pick('Save personal details', 'Adana bayanan kanka');
+  String get personalSavedMsg => _pick('Personal details saved.', 'An adana bayanan kanka.');
+  String get locationSavedMsg => _pick('Location saved.', 'An adana wuri.');
+  String get selectStateHint => _pick('Select state (36 states + FCT)', 'Zaɓi jiha (jihohi 36 + FCT)');
+  String get selectLgaHint => _pick('Select local government area', 'Zaɓi ƙaramar hukuma');
+  String get privacyDataRightsTitle => _pick('Privacy and data rights (NDPR)', 'Sirri da haƙƙin bayanai (NDPR)');
+  String get exportSheetTitle => _pick('Your Dreama data export', 'Bayanan ku na Dreama');
+  String get copyExportCta => _pick('Copy export JSON', 'Kwafi bayanan JSON');
+  String get exportCopiedMsg => _pick('Data export copied to clipboard.', 'An kwafi bayanan.');
+  String get deleteDialogTitle => _pick('Delete account and health data?', 'A goge asusu da bayanan lafiya?');
+  String get deleteDialogBody => _pick(
+        'This permanently deletes your email account, consent records, screenings, OGTT records, and blood sugar logs under NDPR. This cannot be undone.',
+        'Wannan zai goge asusun imel ɗin ku, amincewa, tantancewa, OGTT, da sukarin jini har abada a ƙarƙashin NDPR.',
+      );
+  String get cancelCta => _pick('Cancel', 'Soke');
+  String get deletePermanentlyCta => _pick('Delete permanently', 'Goge har abada');
+
+  // --- Password 2FA setup ---
+  String get password2faTitle => _pick('Password & 2FA sign-in', 'Kalmar sirri da tsaron 2FA');
+  String get password2faBody => _pick(
+        'Set a password so you can sign in using BOTH your password and a 6-digit email OTP code.',
+        'Saita kalmar sirri domin ku riƙa shiga da kalmar sirri da lambar OTP ta imel tare.',
+      );
+  String get password2faEnabled => _pick('Password + Email OTP 2FA enabled', 'Kalmar sirri + OTP ta imel tana aiki');
+  String get currentPasswordLabel => _pick('Current password', 'Kalmar sirri ta yanzu');
+  String get newPasswordLabel => _pick('New password (at least 8 characters)', 'Sabuwar kalmar sirri (aƙalla haruffa 8)');
+  String get savePasswordCta => _pick('Save password', 'Adana kalmar sirri');
+  String get passwordSavedMsg => _pick('Password saved for 2FA sign-in.', 'An adana kalmar sirri don shiga ta 2FA.');
+
+  // --- Device Quick Re-Login PIN ---
+  String get pinUnlockTitle => _pick('Unlock Dreama', 'Buɗe Dreama');
+  String pinWelcomeBack(String name) => _pick('Welcome back, $name', 'Barka da dawowa, $name');
+  String get pinUnlockSubtitle => _pick(
+        'Enter your 4-digit quick re-login PIN to continue on this device.',
+        'Shigar da lambar PIN mai lambobi 4 don ci gaba a wannan naʼura.',
+      );
+  String get pinUseEmailInstead => _pick('Sign in with email instead', 'Shiga da imel a maimakon haka');
+  String pinWrongAttempts(int remaining) => _pick(
+        'Incorrect PIN. $remaining attempt(s) left before full sign-in is required.',
+        'Lambar PIN ba daidai ba ce. Saura yunƙuri $remaining kafin a buƙaci cikakken shiga.',
+      );
+  String get pinSectionTitle => _pick('Quick re-login PIN', 'Lambar PIN ta saurin shiga');
+  String get pinSectionDesc => _pick(
+        'Unlock Dreama quickly on this device with a 4-digit PIN when you are already signed in.',
+        'Buɗe Dreama da sauri a wannan naʼura da lambar PIN mai lambobi 4 idan kun riga kun shiga.',
+      );
+  String get pinActiveStatus => _pick('Device PIN is active on this phone.', 'Lambar PIN tana aiki a wannan wayar.');
+  String get pinNotSetStatus => _pick('No device PIN set yet.', 'Ba a saita lambar PIN tukuna ba.');
+  String get newPinLabel => _pick('4-digit PIN', 'Lambar PIN mai lambobi 4');
+  String get confirmPinLabel => _pick('Confirm 4-digit PIN', 'Tabbatar da lambar PIN');
+  String get savePinCta => _pick('Save device PIN', 'Adana lambar PIN');
+  String get lockNowCta => _pick('Lock app now', 'Kulle app yanzu');
+  String get removePinCta => _pick('Remove PIN', 'Cire lambar PIN');
+  String get pinSavedMsg => _pick('Device quick re-login PIN saved.', 'An adana lambar PIN ta saurin shiga.');
+  String get pinRemovedMsg => _pick('Device PIN removed.', 'An cire lambar PIN.');
+  String get errPinFormat => _pick('Enter a 4 to 6 digit numeric PIN.', 'Shigar da lambar PIN mai lambobi 4 zuwa 6.');
+  String get errPinMismatch => _pick('PIN confirmation does not match.', 'Lambobin PIN ba su yi daidai ba.');
+
+  // --- Remaining Questionnaire, Home, Monitoring & OGTT Translations ---
+  String stepOf(int cur, int total) => _pick('Step $cur of $total', 'Mataki na $cur cikin $total');
+  String get ageRequirementTitle => _pick('Age requirement', 'Sharuɗɗan shekaru');
+  String get checkAgeEntryCta => _pick('Check age entry', 'Duba shekaru');
+  String get adultsAgeHelper => _pick('Adults aged 18 to 120', 'Manya masu shekara 18 zuwa 120');
+  String get g1YesSub => _pick('Switch to blood sugar monitoring mode', 'Koma yanayin bibiyar sukarin jini');
+  String usingProfileGender(String label) => _pick('Using saved profile gender: $label', 'Ana amfani da jinsin da aka adana: $label');
+  String get changeCta => _pick('Change', 'Canza');
+  String calculatedBmi(String bmi) => _pick('Calculated BMI: $bmi', 'Ƙimar BMI: $bmi');
+  String waistInchesPrompt(String raw, String cm) => _pick(
+        'Did you measure waist in inches? $raw in = $cm cm',
+        'Shin da inci kuka auna kugu? Inci $raw = $cm cm',
+      );
+  String get switchWaistInches => _pick('Switch to inches', 'Canza zuwa inci');
+  String ambiguousGlucosePrompt(String raw) => _pick('Is this $raw mg/dL or $raw mmol/L?', 'Shin $raw mg/dL ne ko $raw mmol/L?');
+  String get errSelectYesNo => _pick('Select Yes or No to continue.', "Zaɓi Eh ko A'a domin ci gaba.");
+  String get errTickG2 => _pick(
+        'Tick any symptoms you have right now, or select "None of these".',
+        'Zaɓi duk alamomin da kuke da su yanzu, ko zaɓi "Babu ko ɗaya daga cikinsu".',
+      );
+  String get errAgeWhole => _pick('Enter your age as a whole number.', 'Shigar da shekarunku a matsayin cikakkiyar lamba.');
+  String get errAgeRange => _pick('Enter an age between 18 and 120.', 'Shigar da shekaru tsakanin 18 da 120.');
+  String get errSelectSex => _pick('Select Male or Female.', 'Zaɓi Namiji ko Mace.');
+  String get errAnswerPregnant => _pick('Answer whether you are pregnant now.', 'Amsa ko kina da ciki a yanzu.');
+  String get errHeightRange => _pick('Enter a height between 80 cm and 260 cm, or leave blank.', 'Shigar da tsawo tsakanin 80 cm da 260 cm, ko bar shi fanko.');
+  String get errWeightRange => _pick('Enter a weight between 25 kg and 350 kg, or leave blank.', 'Shigar da nauyi tsakanin 25 kg da 350 kg, ko bar shi fanko.');
+  String get errWaistRange => _pick('Enter a waist measurement between 40 cm and 220 cm (or switch to inches), or leave blank.', 'Shigar da kugu tsakanin 40 cm da 220 cm (ko canza zuwa inci), ko bar shi fanko.');
+  String get errSysRange => _pick('Enter a systolic pressure between 60 and 280 mmHg, or leave blank.', 'Shigar da hawan jini na sama tsakanin 60 da 280 mmHg.');
+  String get errDiaRange => _pick('Enter a diastolic pressure between 30 and 180 mmHg, or leave blank.', 'Shigar da hawan jini na ƙasa tsakanin 30 da 180 mmHg.');
+  String get errGlucoseCheck => _pick('Check your blood sugar number and try again.', 'Duba lambar sukarin jininku ku sake gwadawa.');
+  String errGlucoseUnit(String raw) => _pick('Select whether $raw is in mg/dL or mmol/L.', 'Zaɓi ko $raw yana cikin mg/dL ko mmol/L.');
+  String get errGlucosePlausible => _pick(
+        'Check your blood sugar reading: after unit conversion it must be between 20 and 600 mg/dL (1.2 to 33.3 mmol/L).',
+        'Duba sakamakon sukarin jini: dole ne ya kasance tsakanin 20 da 600 mg/dL (1.2 zuwa 33.3 mmol/L).',
+      );
+  String get errHba1cRange => _pick('Enter an HbA1c percentage between 3 and 18, or leave blank.', 'Shigar da HbA1c tsakanin 3 da 18, ko bar shi fanko.');
+  String get errLabDateFmt => _pick('Enter the lab date in YYYY-MM-DD format.', 'Shigar da kwanan wata a tsarin YYYY-MM-DD.');
+  String get errLabDateFuture => _pick('The lab test date cannot be in the future.', 'Kwanan watan gwaji ba zai iya zama na gaba ba.');
+
+  String get viewFullResultCta => _pick('View full result', 'Duba cikakken sakamako');
+  String scoreOf100(int score) => _pick('Score $score of 100', 'Maki $score cikin 100');
+  String pendingSyncBanner(int n) => _pick('$n offline record(s) waiting to sync.', 'Bayanai $n suna jiran haɗawa da uwar garke.');
+  String get syncingLabel => _pick('Syncing…', 'Ana haɗawa…');
+  String get dismissCta => _pick('Dismiss', 'Rufe');
+  String activeOgttDue(String wallTime) => _pick(
+        'Active 2-hour OGTT in progress. Second reading due at $wallTime.',
+        'Gwajin OGTT yana gudana. Lokacin gwaji na biyu: $wallTime.',
+      );
+  String get bloodSugarReadingLabel => _pick('Blood sugar reading', 'Gwajin sukarin jini');
+  String get bloodSugarUnitHelper => _pick(
+        'Unit (mmol/L or mg/dL) is detected automatically from the number',
+        'Ana gane maʼauni (mmol/L ko mg/dL) kai tsaye daga lambar',
+      );
+  String get whenReadingTaken => _pick('When was this reading taken?', 'Yaushe aka ɗauki wannan gwajin?');
+
+  // --- OGTT UI strings ---
+  String get ogttBeforeBegin => _pick('Before you begin (O1 & O2)', 'Kafin ku fara (O1 & O2)');
+  String get ogttPermNotice => _pick(
+        'When you start the 2-hour timer, Dreama asks permission for notifications and exact alarms so we can alert you when your second reading is due.',
+        'Idan kun fara lokacin saʼoʼi 2, Dreama za ta nemi izinin sanarwa domin tunatar da ku lokacin gwaji na biyu.',
+      );
+  String get ogttQPregnant => _pick('Are you pregnant now?', 'Shin kina da ciki a yanzu?');
+  String get ogttQDiagnosed => _pick('Has a doctor already told you that you have diabetes?', 'Shin likita ya riga ya gaya muku kuna da cutar siga?');
+  String get ogttQUnwell => _pick('Are you feeling unwell today (fever, vomiting, or acute illness)?', 'Shin ba ku jin daɗi a yau (zazzaɓi, amai, ko rashin lafiya)?');
+  String get ogttPrepTitle => _pick('Preparation checklist', 'Jerin shiri');
+  String get ogttPrepDrink => _pick('75 g glucose drink is ready', 'Ruwan sukari na gram 75 yana shirye');
+  String get ogttPrepRest => _pick('I can rest quietly for 2 hours without eating or smoking', 'Zan iya hutawa a natsu na saʼoʼi 2 ba tare da cin abinci ko shan taba ba');
+  String get ogttStartBtn => _pick('Start OGTT', 'Fara OGTT');
+  String get ogttErrEligMissing => _pick('Answer all eligibility questions before starting.', 'Amsa dukkan tambayoyin cancanta kafin farawa.');
+  String get ogttErrEligBlocked => _pick('OGTT cannot be started right now. Speak with a nurse or doctor first.', 'Ba za a iya fara OGTT yanzu ba. Ku fara tuntuɓar maʼaikaciyar jinya ko likita.');
+  String get ogttErrPrep => _pick('Confirm all three preparation steps (8 to 14 hours fasting, glucose drink ready, and 2 hours rest).', 'Tabbatar da dukkan matakan shiri guda uku.');
+  String get ogttR1Title => _pick('Reading 1: Fasting blood sugar (0 min)', 'Gwaji na 1: Sukarin jini kafin cin abinci (minti 0)');
+  String get ogttR1Help => _pick(
+        'Take this reading BEFORE drinking the glucose solution. Very low or very high baseline readings will stop the test safely before the drink.',
+        'Yi wannan gwajin KAFIN shan ruwan sukari. Sukarin jini mai tsanani zai dakatar da gwajin lafiya.',
+      );
+  String get ogttR1Label => _pick('Fasting blood sugar value', 'Lambar sukarin jini kafin cin abinci');
+  String get ogttSaveR1 => _pick('Save Reading 1', 'Adana Gwaji na 1');
+  String get ogttStopTest => _pick('Stop test', 'Dakatar da gwaji');
+  String get ogttDrinkTitle => _pick('Take your 75 g glucose drink', 'Ku sha ruwan sukari na gram 75');
+  String get ogttR1Recorded => _pick('Reading 1 recorded', 'An adana Gwaji na 1');
+  String get ogttDrinkBody => _pick(
+        'Finish the glucose drink within 5 minutes, then tap Start 2-hour timer right away. Rest quietly and avoid food, juice, or smoking during the 2-hour wait.',
+        'Ku shanye ruwan sukari cikin mintuna 5, sannan ku danna Fara lokacin saʼoʼi 2 nan take. Ku huta a natsu.',
+      );
+  String get ogttStartTimerBtn => _pick('Start 2-hour timer', 'Fara lokacin saʼoʼi 2');
+  String get ogttTimerTitle => _pick('2-hour wait timer', 'Lokacin jiran saʼoʼi 2');
+  String get ogttDueNow => _pick('Second reading is due now', 'Lokacin gwaji na biyu ya yi yanzu');
+  String get ogttTimeRemaining => _pick('Time remaining', 'Lokacin da ya rage');
+  String ogttDueAtLine(String wallTime, int elapsedMin) => _pick(
+        'Second reading due at $wallTime (elapsed: $elapsedMin min)',
+        'Lokacin gwaji na biyu: $wallTime (mintuna da suka wuce: $elapsedMin)',
+      );
+  String get ogttTimerPersistNote => _pick(
+        'This timer uses a saved timestamp, so closing the app or restarting your phone will not lose your progress.',
+        'Wannan lokacin yana amfani da lokacin da aka adana, saboda haka rufe app ko kashe waya ba zai ɓata shi ba.',
+      );
+  String get ogttEnterR2Btn => _pick('Enter Reading 2 (2-hour)', 'Shigar da Gwaji na 2 (bayan saʼoʼi 2)');
+  String get ogttR2Title => _pick('Reading 2: 2-hour blood sugar', 'Gwaji na 2: Sukarin jini bayan saʼoʼi 2');
+  String ogttElapsedMinutes(int min) => _pick('Elapsed time since glucose drink: $min minutes.', 'Lokacin da ya wuce tun shan ruwan sukari: mintuna $min.');
+  String get ogttR2Label => _pick('2-hour blood sugar value', 'Lambar sukarin jini bayan saʼoʼi 2');
+  String get ogttCompleteBtn => _pick('Complete OGTT and view result', 'Kammala OGTT ku duba sakamako');
+  String get ogttBackToTimer => _pick('Back to timer', 'Koma lokacin jira');
+  String get ogttResultTitle => _pick('Your OGTT result', 'Sakamakon OGTT ɗin ku');
+  String get ogttFastingRow => _pick('Fasting (0 min)', 'Kafin cin abinci (minti 0)');
+  String get ogttTwoHourRow => _pick('2-hour (120 min)', 'Bayan saʼoʼi 2 (minti 120)');
+  String get ogttAbandonTitle => _pick('Why are you stopping this OGTT?', 'Me ya sa kuke dakatar da wannan OGTT?');
+  List<(String, String)> get ogttAbandonReasons => [
+        ('ate_or_drank', _pick('Ate food or drank something other than water', 'Na ci abinci ko na sha wani abu banda ruwa')),
+        ('vomited', _pick('Vomited after the glucose drink', 'Na yi amai bayan shan ruwan sukari')),
+        ('unwell', _pick('Felt unwell during the wait', 'Ban ji daɗi ba a lokacin jiran')),
+        ('ran_out_of_time', _pick('Ran out of time for the 2-hour reading', 'Lokaci ya wuce kafin gwajin saʼoʼi 2')),
+        ('other', _pick('Other reason', 'Wani dalili daban')),
+      ];
 }

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/dreama_strings.dart';
 import '../../core/notifications/ogtt_notification_service.dart';
+import '../../data/local/device_pin_auth_store.dart';
 import '../../data/local/dreama_crypto.dart';
 import '../../data/local/dreama_database.dart';
 import '../../data/models/api_models.dart';
@@ -20,6 +21,11 @@ final dreamaApiProvider = Provider<DreamaApi>((ref) => DioDreamaApiClient());
 
 /// Secure storage for AES-256-GCM local encryption key (overridable with InMemoryKeyStore in tests).
 final dreamaKeyStoreProvider = Provider<DreamaKeyStore>((ref) => FlutterSecureKeyStore());
+
+/// Persisted device session & salted SHA-256 quick re-login PIN store.
+final devicePinAuthStoreProvider = Provider<DevicePinAuthStore>(
+  (ref) => DevicePinAuthStore(ref.watch(dreamaKeyStoreProvider)),
+);
 
 /// AES-256-GCM local payload cipher.
 final dreamaCryptoProvider = Provider<DreamaCrypto>(
@@ -102,6 +108,8 @@ class DreamaSessionState {
   const DreamaSessionState({
     this.token,
     this.user,
+    this.hasDevicePin = false,
+    this.pinLocked = false,
     this.monitoringMode = false,
     this.screenings = const [],
     this.glucoseLogs = const [],
@@ -118,6 +126,8 @@ class DreamaSessionState {
 
   final String? token;
   final UserProfile? user;
+  final bool hasDevicePin;
+  final bool pinLocked;
   final bool monitoringMode;
   final List<ScreeningRecord> screenings;
   final List<GlucoseLogEntry> glucoseLogs;
@@ -146,6 +156,8 @@ class DreamaSessionState {
   DreamaSessionState copyWith({
     String? token,
     UserProfile? user,
+    bool? hasDevicePin,
+    bool? pinLocked,
     bool? monitoringMode,
     List<ScreeningRecord>? screenings,
     List<GlucoseLogEntry>? glucoseLogs,
@@ -166,6 +178,8 @@ class DreamaSessionState {
       DreamaSessionState(
         token: token ?? this.token,
         user: user ?? this.user,
+        hasDevicePin: hasDevicePin ?? this.hasDevicePin,
+        pinLocked: pinLocked ?? this.pinLocked,
         monitoringMode: monitoringMode ?? this.monitoringMode,
         screenings: screenings ?? this.screenings,
         glucoseLogs: glucoseLogs ?? this.glucoseLogs,
@@ -187,13 +201,66 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
   final Ref _ref;
 
   DreamaApi get _api => _ref.read(dreamaApiProvider);
+  DevicePinAuthStore get _pinStore => _ref.read(devicePinAuthStoreProvider);
   OfflineSyncRepository get _syncRepo => _ref.read(offlineSyncRepositoryProvider);
   RulesCacheRepository get _rulesCache => _ref.read(rulesCacheRepositoryProvider);
   OgttRepository get _ogttRepo => _ref.read(ogttRepositoryProvider);
 
+  /// Hydrates an existing signed-in device session from secure storage.
+  /// If a quick re-login PIN is set on this device, marks [pinLocked] = true.
+  Future<void> hydratePersistedSession() async {
+    if (state.isSignedIn) return;
+    final persisted = await _pinStore.loadPersistedAuth();
+    if (persisted == null) return;
+    state = state.copyWith(
+      token: persisted.session.token,
+      user: persisted.session.user,
+      hasDevicePin: persisted.hasPin,
+      pinLocked: persisted.hasPin,
+    );
+    _ref.read(languageProvider.notifier).state = persisted.session.user.language;
+  }
+
   void setAuthenticated(AuthSession session) {
-    state = state.copyWith(token: session.token, user: session.user);
+    state = state.copyWith(
+      token: session.token,
+      user: session.user,
+      pinLocked: false,
+    );
     _ref.read(languageProvider.notifier).state = session.user.language;
+    _pinStore.saveSession(session).then((_) async {
+      final hasPin = await _pinStore.hasPin();
+      if (mounted) state = state.copyWith(hasDevicePin: hasPin);
+    }).catchError((_) {});
+  }
+
+  Future<void> setDevicePin(String pin) async {
+    await _pinStore.setPin(pin);
+    if (state.token != null && state.user != null) {
+      await _pinStore.saveSession(AuthSession(token: state.token!, user: state.user!));
+    }
+    state = state.copyWith(hasDevicePin: true, pinLocked: false);
+  }
+
+  Future<void> removeDevicePin() async {
+    await _pinStore.clearPin();
+    state = state.copyWith(hasDevicePin: false, pinLocked: false);
+  }
+
+  void lockWithPin() {
+    if (state.isSignedIn && state.hasDevicePin) {
+      state = state.copyWith(pinLocked: true);
+    }
+  }
+
+  Future<PinVerifyResult> unlockWithPin(String pin) async {
+    final result = await _pinStore.verifyPin(pin);
+    if (result.ok) {
+      state = state.copyWith(pinLocked: false);
+    } else if (result.lockedOut) {
+      await signOut();
+    }
+    return result;
   }
 
   /// App startup / shell bootstrap:
@@ -234,10 +301,15 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       consentedAt: DateTime.now().toUtc().toIso8601String(),
     );
     state = state.copyWith(user: updated);
+    if (updated != null) {
+      await _pinStore.updateUser(updated);
+    }
   }
 
   Future<void> updateProfile({
     String? name,
+    String? username,
+    String? gender,
     String? language,
     String? stateName,
     String? lga,
@@ -250,11 +322,29 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     final updated = await _api.updateProfile(
       token,
       name: name,
+      username: username,
+      gender: gender,
       language: language,
       state: stateName,
       lga: lga,
     );
     state = state.copyWith(user: updated);
+    await _pinStore.updateUser(updated);
+  }
+
+  Future<void> updatePassword({
+    String? currentPassword,
+    required String password,
+  }) async {
+    final token = state.token;
+    if (token == null) return;
+    final updated = await _api.updatePassword(
+      token,
+      currentPassword: currentPassword,
+      password: password,
+    );
+    state = state.copyWith(user: updated);
+    await _pinStore.updateUser(updated);
   }
 
   void setMonitoringMode(bool enabled) {
@@ -372,6 +462,7 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       }
     }
     await _ref.read(dreamaDatabaseProvider).clearUserData();
+    await _pinStore.clearAll();
     state = const DreamaSessionState();
   }
 }

@@ -44,15 +44,27 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
   final Set<String> _emergencySelected = <String>{};
   bool _emergencyNone = false;
 
-  // R1, R2, R9
+  // R1, R2, R9 (pre-filled from saved profile gender; male never sees pregnancy or female history)
   final _ageCtrl = TextEditingController();
   String? _sex; // 'male' | 'female'
+  bool _editingProfileSex = true;
   bool? _pregnantNow;
 
   // R3, R4
   final _heightCtrl = TextEditingController();
   final _weightCtrl = TextEditingController();
   final _waistCtrl = TextEditingController();
+  String _waistUnit = 'cm'; // 'cm' | 'in'
+
+  @override
+  void initState() {
+    super.initState();
+    final savedGender = ref.read(sessionProvider).user?.gender;
+    if (savedGender == 'male' || savedGender == 'female') {
+      _sex = savedGender;
+      _editingProfileSex = false;
+    }
+  }
 
   // R5, R10, R8, R11
   String? _familyHistory; // parent_or_sibling | other_relative | none | unknown
@@ -147,13 +159,22 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
     }
   }
 
+  double? _resolvedWaistCm() {
+    final raw = _waistCtrl.text.trim();
+    if (raw.isEmpty) return null;
+    final parsed = double.tryParse(raw);
+    if (parsed == null) return null;
+    return _waistUnit == 'in' ? (parsed * 2.54 * 10).round() / 10.0 : parsed;
+  }
+
   Future<void> _handleNext() async {
+    final s = ref.read(stringsProvider);
     setState(() => _error = null);
 
     // Step 0: G1 diagnosed
     if (_step == 0) {
       if (_diagnosed == null) {
-        setState(() => _error = 'Select Yes or No to continue.');
+        setState(() => _error = s.errSelectYesNo);
         return;
       }
       if (_diagnosed == true) {
@@ -181,7 +202,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
     // Step 1: G2 emergency symptoms
     if (_step == 1) {
       if (_emergencySelected.isEmpty && !_emergencyNone) {
-        setState(() => _error = 'Tick any symptoms you have right now, or select "None of these".');
+        setState(() => _error = s.errTickG2);
         return;
       }
       if (_emergencySelected.isNotEmpty) {
@@ -209,11 +230,11 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       return;
     }
 
-    // Step 2: R1 age_years, R2 sex, R9 pregnant_now (female only)
+    // Step 2: R1 age_years, R2 sex, R9 pregnant_now (female only — male NEVER sees pregnancy question)
     if (_step == 2) {
       final age = int.tryParse(_ageCtrl.text.trim());
       if (age == null) {
-        setState(() => _error = 'Enter your age as a whole number.');
+        setState(() => _error = s.errAgeWhole);
         return;
       }
       if (age < 18) {
@@ -221,19 +242,17 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
         return;
       }
       if (age > 120) {
-        setState(() => _error = 'Enter an age between 18 and 120.');
+        setState(() => _error = s.errAgeRange);
         return;
       }
       if (_sex == null) {
-        setState(() => _error = 'Select Male or Female.');
+        setState(() => _error = s.errSelectSex);
         return;
       }
       if (_sex == 'female' && _pregnantNow == null) {
-        setState(() => _error = 'Answer whether you are pregnant now.');
+        setState(() => _error = s.errAnswerPregnant);
         return;
       }
-      // If pregnant now, jump directly to optional glucose safety check (Step 6) so
-      // extreme glucose alerts (<70 / >250) still precede pregnancy referral per Section 4.1.
       if (_sex == 'female' && _pregnantNow == true) {
         _goToStep(6);
         return;
@@ -250,21 +269,21 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       if (hStr.isNotEmpty) {
         final h = int.tryParse(hStr);
         if (h == null || h < 80 || h > 260) {
-          setState(() => _error = 'Enter a height between 80 cm and 260 cm, or leave blank.');
+          setState(() => _error = s.errHeightRange);
           return;
         }
       }
       if (wStr.isNotEmpty) {
         final w = double.tryParse(wStr);
         if (w == null || w < 25 || w > 350) {
-          setState(() => _error = 'Enter a weight between 25 kg and 350 kg, or leave blank.');
+          setState(() => _error = s.errWeightRange);
           return;
         }
       }
       if (waistStr.isNotEmpty) {
-        final waist = double.tryParse(waistStr);
-        if (waist == null || waist < 40 || waist > 220) {
-          setState(() => _error = 'Enter a waist measurement between 40 cm and 220 cm, or leave blank.');
+        final waistCm = _resolvedWaistCm();
+        if (waistCm == null || waistCm < 40 || waistCm > 220) {
+          setState(() => _error = s.errWaistRange);
           return;
         }
       }
@@ -285,14 +304,14 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       if (sysStr.isNotEmpty) {
         final sys = int.tryParse(sysStr);
         if (sys == null || sys < 60 || sys > 280) {
-          setState(() => _error = 'Enter a systolic pressure between 60 and 280 mmHg, or leave blank.');
+          setState(() => _error = s.errSysRange);
           return;
         }
       }
       if (diaStr.isNotEmpty) {
         final dia = int.tryParse(diaStr);
         if (dia == null || dia < 30 || dia > 180) {
-          setState(() => _error = 'Enter a diastolic pressure between 30 and 180 mmHg, or leave blank.');
+          setState(() => _error = s.errDiaRange);
           return;
         }
       }
@@ -309,23 +328,19 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       if (gStr.isNotEmpty) {
         final gVal = double.tryParse(gStr);
         if (gVal == null || gVal < 1) {
-          setState(() => _error = 'Check your blood sugar number and try again.');
+          setState(() => _error = s.errGlucoseCheck);
           return;
         }
         if (_confirmedGlucoseUnit == null) {
-          setState(() => _error = 'Select whether $gStr is in mg/dL or mmol/L.');
+          setState(() => _error = s.errGlucoseUnit(gStr));
           return;
         }
         final mgdl = GlucoseUnit.toMgdl(gStr, _confirmedGlucoseUnit!);
         if (!GlucoseUnit.plausible(mgdl)) {
-          setState(
-            () => _error =
-                'Check your blood sugar reading: after unit conversion it must be between 20 and 600 mg/dL (1.2 to 33.3 mmol/L).',
-          );
+          setState(() => _error = s.errGlucosePlausible);
           return;
         }
 
-        // Immediate extreme glucose alert check via domain engine (no hardcoded thresholds in widget)
         final engine = await ref.read(localScoringEngineProvider.future);
         final glucoseAlert = engine.checkGlucoseAlert(gStr, _confirmedGlucoseUnit!);
         if (glucoseAlert != null && glucoseAlert.kind == 'alert') {
@@ -348,7 +363,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       if (a1cStr.isNotEmpty) {
         final a1c = double.tryParse(a1cStr);
         if (a1c == null || a1c < 3 || a1c > 18) {
-          setState(() => _error = 'Enter an HbA1c percentage between 3 and 18, or leave blank.');
+          setState(() => _error = s.errHba1cRange);
           return;
         }
       }
@@ -358,17 +373,16 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
         final now = DateTime.now();
         final todayOnly = DateTime(now.year, now.month, now.day);
         if (parsed == null) {
-          setState(() => _error = 'Enter the lab date in YYYY-MM-DD format.');
+          setState(() => _error = s.errLabDateFmt);
           return;
         }
         final dOnly = DateTime(parsed.year, parsed.month, parsed.day);
         if (dOnly.isAfter(todayOnly)) {
-          setState(() => _error = 'The lab test date cannot be in the future.');
+          setState(() => _error = s.errLabDateFuture);
           return;
         }
       }
 
-      // If pregnantNow == true and no glucose alert fired above, submit referral now!
       if (_sex == 'female' && _pregnantNow == true) {
         await _submitScreening();
         return;
@@ -378,7 +392,6 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       return;
     }
 
-    // Step 7: S1-S3 symptoms -> Submit to server
     if (_step == 7) {
       await _submitScreening();
     }
@@ -418,7 +431,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
       pregnantNow: _sex == 'female' ? _pregnantNow : null,
       heightCm: int.tryParse(_heightCtrl.text.trim()),
       weightKg: double.tryParse(_weightCtrl.text.trim()),
-      waistCm: double.tryParse(_waistCtrl.text.trim()),
+      waistCm: _resolvedWaistCm(),
       familyHistory: _familyHistory,
       priorHighGlucose: _priorHighGlucose,
       systolic: int.tryParse(_systolicCtrl.text.trim()),
@@ -503,7 +516,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
             icon: const Icon(Icons.arrow_back_sharp),
             onPressed: _handleBack,
           ),
-          title: const Text('Age requirement'),
+          title: Text(s.ageRequirementTitle),
         ),
         body: SafeArea(
           child: Padding(
@@ -525,7 +538,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
                 const Spacer(),
                 OutlinedButton(
                   onPressed: _handleBack,
-                  child: const Text('Check age entry'),
+                  child: Text(s.checkAgeEntryCta),
                 ),
                 const SizedBox(height: DreamaSpacing.md),
                 DreamaDisclaimerText(s.disclaimer),
@@ -544,7 +557,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
           icon: const Icon(Icons.arrow_back_sharp),
           onPressed: _handleBack,
         ),
-        title: Text('Step ${_step + 1} of $_totalSteps'),
+        title: Text(s.stepOf(_step + 1, _totalSteps)),
       ),
       body: SafeArea(
         child: Column(
@@ -621,7 +634,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
         DreamaOptionTile(
           key: const Key('g1_yes'),
           label: s.yes,
-          subtitle: 'Switch to blood sugar monitoring mode',
+          subtitle: s.g1YesSub,
           selected: _diagnosed == true,
           onTap: () => setState(() => _diagnosed = true),
         ),
@@ -677,6 +690,8 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
   }
 
   Widget _buildStepDemographics(DreamaStrings s) {
+    final savedGender = ref.watch(sessionProvider).user?.gender;
+    final showSavedPill = savedGender != null && !_editingProfileSex && _sex != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -685,7 +700,7 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink, height: 1.25),
         ),
         const SizedBox(height: DreamaSpacing.xl),
-        DreamaFieldLabel(s.qR1Question, helper: 'Adults aged 18 to 120'),
+        DreamaFieldLabel(s.qR1Question, helper: s.adultsAgeHelper),
         TextField(
           key: const Key('r1_age_input'),
           controller: _ageCtrl,
@@ -694,32 +709,57 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
           decoration: const InputDecoration(hintText: 'e.g. 42'),
         ),
         const SizedBox(height: DreamaSpacing.s2xl),
-        DreamaFieldLabel(s.qR2Question),
-        Row(
-          children: [
-            Expanded(
-              child: DreamaOptionTile(
-                key: const Key('r2_male'),
-                label: s.male,
-                selected: _sex == 'male',
-                onTap: () => setState(() {
-                  _sex = 'male';
-                  _pregnantNow = null;
-                  _femaleHistory = null;
-                }),
-              ),
+        if (showSavedPill)
+          Container(
+            padding: const EdgeInsets.all(DreamaSpacing.md),
+            decoration: BoxDecoration(
+              color: DreamaColors.surfaceSubtle,
+              border: Border.all(color: DreamaColors.line),
+              borderRadius: BorderRadius.circular(DreamaRadius.standard),
             ),
-            const SizedBox(width: DreamaSpacing.sm),
-            Expanded(
-              child: DreamaOptionTile(
-                key: const Key('r2_female'),
-                label: s.female,
-                selected: _sex == 'female',
-                onTap: () => setState(() => _sex = 'female'),
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.usingProfileGender(_sex == 'male' ? s.male : s.female),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _editingProfileSex = true),
+                  child: Text(s.changeCta),
+                ),
+              ],
             ),
-          ],
-        ),
+          )
+        else ...[
+          DreamaFieldLabel(s.qR2Question),
+          Row(
+            children: [
+              Expanded(
+                child: DreamaOptionTile(
+                  key: const Key('r2_male'),
+                  label: s.male,
+                  selected: _sex == 'male',
+                  onTap: () => setState(() {
+                    _sex = 'male';
+                    _pregnantNow = null;
+                    _femaleHistory = null;
+                  }),
+                ),
+              ),
+              const SizedBox(width: DreamaSpacing.sm),
+              Expanded(
+                child: DreamaOptionTile(
+                  key: const Key('r2_female'),
+                  label: s.female,
+                  selected: _sex == 'female',
+                  onTap: () => setState(() => _sex = 'female'),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (_sex == 'female') ...[
           const SizedBox(height: DreamaSpacing.s2xl),
           DreamaFieldLabel(s.qR9Question, helper: s.qR9Help),
@@ -797,16 +837,62 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
         ),
         if (bmi != null) ...[
           const SizedBox(height: DreamaSpacing.md),
-          DreamaInfoNotice(message: 'Calculated BMI: $bmi'),
+          DreamaInfoNotice(message: s.calculatedBmi(bmi)),
         ],
         const SizedBox(height: DreamaSpacing.s2xl),
-        DreamaFieldLabel(s.qWaistLabel, helper: s.qWaistHowTo),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(child: DreamaFieldLabel(s.qWaistLabel, helper: s.qWaistHowTo)),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'cm', label: Text('cm')),
+                ButtonSegment(value: 'in', label: Text('in')),
+              ],
+              selected: {_waistUnit},
+              onSelectionChanged: (next) => setState(() {
+                _waistUnit = next.first;
+                _error = null;
+              }),
+            ),
+          ],
+        ),
         TextField(
           key: const Key('r4_waist_input'),
           controller: _waistCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(hintText: 'e.g. 88'),
+          decoration: InputDecoration(
+            hintText: _waistUnit == 'cm' ? 'e.g. 88' : 'e.g. 34',
+            suffixText: _waistUnit,
+          ),
+          onChanged: (_) => setState(() => _error = null),
         ),
+        if (_waistUnit == 'cm') ...[
+          Builder(builder: (_) {
+            final raw = _waistCtrl.text.trim();
+            final v = double.tryParse(raw);
+            if (v == null || v < 16 || v >= 40) return const SizedBox.shrink();
+            final cm = ((v * 2.54 * 10).round() / 10.0).toStringAsFixed(1);
+            return Padding(
+              padding: const EdgeInsets.only(top: DreamaSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: DreamaInfoNotice(message: s.waistInchesPrompt(raw, cm)),
+                  ),
+                  const SizedBox(width: DreamaSpacing.sm),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _waistUnit = 'in';
+                      _error = null;
+                    }),
+                    child: Text(s.switchWaistInches),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ],
     );
   }

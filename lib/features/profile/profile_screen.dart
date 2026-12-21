@@ -15,8 +15,19 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  final _nameCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
+  final _pinCtrl = TextEditingController();
+  final _pinConfirmCtrl = TextEditingController();
+  final _curPasswordCtrl = TextEditingController();
+  final _newPasswordCtrl = TextEditingController();
+
+  String? _gender;
   String? _selectedState;
   String? _selectedLga;
+  bool _savingPersonal = false;
+  bool _savingPin = false;
+  bool _savingPassword = false;
   bool _savingLocation = false;
   bool _busyDataAction = false;
   String? _error;
@@ -25,8 +36,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     final user = ref.read(sessionProvider).user;
+    _nameCtrl.text = user?.name ?? '';
+    _usernameCtrl.text = user?.username ?? '';
+    _gender = user?.gender;
     _selectedState = user?.state;
     _selectedLga = user?.lga;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _usernameCtrl.dispose();
+    _pinCtrl.dispose();
+    _pinConfirmCtrl.dispose();
+    _curPasswordCtrl.dispose();
+    _newPasswordCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _switchLanguage(String code) async {
@@ -38,7 +63,104 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _savePersonal() async {
+    final s = ref.read(stringsProvider);
+    setState(() {
+      _savingPersonal = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).updateProfile(
+            name: _nameCtrl.text.trim(),
+            username: _usernameCtrl.text.trim().toLowerCase(),
+            gender: _gender,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.personalSavedMsg)),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _savingPersonal = false);
+    }
+  }
+
+  Future<void> _savePin() async {
+    final s = ref.read(stringsProvider);
+    final pin = _pinCtrl.text.trim();
+    final confirm = _pinConfirmCtrl.text.trim();
+    if (!RegExp(r'^[0-9]{4,6}$').hasMatch(pin)) {
+      setState(() => _error = s.errPinFormat);
+      return;
+    }
+    if (pin != confirm) {
+      setState(() => _error = s.errPinMismatch);
+      return;
+    }
+    setState(() {
+      _savingPin = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).setDevicePin(pin);
+      _pinCtrl.clear();
+      _pinConfirmCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.pinSavedMsg)),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _savingPin = false);
+    }
+  }
+
+  Future<void> _removePin() async {
+    final s = ref.read(stringsProvider);
+    await ref.read(sessionProvider.notifier).removeDevicePin();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.pinRemovedMsg)),
+      );
+    }
+  }
+
+  Future<void> _savePassword() async {
+    final s = ref.read(stringsProvider);
+    final newPw = _newPasswordCtrl.text;
+    if (newPw.length < 8) {
+      setState(() => _error = s.newPasswordLabel);
+      return;
+    }
+    setState(() {
+      _savingPassword = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).updatePassword(
+            currentPassword: _curPasswordCtrl.text.isEmpty ? null : _curPasswordCtrl.text,
+            password: newPw,
+          );
+      _curPasswordCtrl.clear();
+      _newPasswordCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.passwordSavedMsg)),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _savingPassword = false);
+    }
+  }
+
   Future<void> _saveLocation() async {
+    final s = ref.read(stringsProvider);
     setState(() {
       _savingLocation = true;
       _error = null;
@@ -50,7 +172,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Location saved.')),
+          SnackBar(content: Text(s.locationSavedMsg)),
         );
       }
     } catch (e) {
@@ -61,6 +183,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _downloadData() async {
+    final s = ref.read(stringsProvider);
     final token = ref.read(sessionProvider).token;
     if (token == null) return;
     setState(() {
@@ -81,9 +204,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Your Dreama data export',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                Text(
+                  s.exportSheetTitle,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: DreamaColors.ink),
                 ),
                 const SizedBox(height: DreamaSpacing.md),
                 SizedBox(
@@ -112,10 +235,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Clipboard.setData(ClipboardData(text: pretty));
                     Navigator.of(sheetCtx).pop();
                     messenger.showSnackBar(
-                      const SnackBar(content: Text('Data export copied to clipboard.')),
+                      SnackBar(content: Text(s.exportCopiedMsg)),
                     );
                   },
-                  child: const Text('Copy export JSON'),
+                  child: Text(s.copyExportCta),
                 ),
               ],
             ),
@@ -130,17 +253,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _confirmDeleteAccount() async {
+    final s = ref.read(stringsProvider);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Delete account and health data?'),
-        content: const Text(
-          'This permanently deletes your email account, consent records, screenings, OGTT records, and blood sugar logs under NDPR. This cannot be undone.',
-        ),
+        title: Text(s.deleteDialogTitle),
+        content: Text(s.deleteDialogBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(s.cancelCta),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -149,7 +271,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               minimumSize: const Size(120, 44),
             ),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Delete permanently'),
+            child: Text(s.deletePermanentlyCta),
           ),
         ],
       ),
@@ -203,19 +325,184 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                Text(s.accountHeading, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
                 const SizedBox(height: DreamaSpacing.xs),
                 Text(
-                  user?.email ?? 'Signed in',
+                  user?.email ?? s.signedInFallback,
                   style: const TextStyle(fontSize: 15, color: DreamaColors.ink),
                 ),
+                if (user?.username != null && user!.username!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text('@${user.username}', style: const TextStyle(fontSize: 14, color: DreamaColors.duskIndigo, fontWeight: FontWeight.w600)),
+                ],
                 if (user?.consentVersion != null) ...[
                   const SizedBox(height: DreamaSpacing.xs),
                   Text(
-                    'Consent policy version: ${user!.consentVersion}',
+                    s.consentPolicyVersion(user!.consentVersion!),
                     style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText),
                   ),
                 ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: DreamaSpacing.lg),
+        // Personal details: Name, Username, Gender
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(DreamaSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.personalDetailsTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                const SizedBox(height: DreamaSpacing.md),
+                DreamaFieldLabel(s.fullNameLabel),
+                TextField(
+                  key: const Key('profile_name_input'),
+                  controller: _nameCtrl,
+                  decoration: InputDecoration(hintText: s.fullNameHint),
+                ),
+                const SizedBox(height: DreamaSpacing.md),
+                DreamaFieldLabel(s.usernameLabel, helper: s.usernameHelper),
+                TextField(
+                  key: const Key('profile_username_input'),
+                  controller: _usernameCtrl,
+                  autocorrect: false,
+                  decoration: InputDecoration(hintText: s.usernameHint),
+                ),
+                const SizedBox(height: DreamaSpacing.md),
+                DreamaFieldLabel(s.genderLabel, helper: s.genderNote),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DreamaOptionTile(
+                        key: const Key('profile_gender_male'),
+                        label: s.male,
+                        selected: _gender == 'male',
+                        onTap: () => setState(() => _gender = 'male'),
+                      ),
+                    ),
+                    const SizedBox(width: DreamaSpacing.sm),
+                    Expanded(
+                      child: DreamaOptionTile(
+                        key: const Key('profile_gender_female'),
+                        label: s.female,
+                        selected: _gender == 'female',
+                        onTap: () => setState(() => _gender = 'female'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: DreamaSpacing.lg),
+                FilledButton(
+                  key: const Key('profile_save_personal_button'),
+                  onPressed: _savingPersonal ? null : _savePersonal,
+                  child: Text(s.savePersonalCta),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: DreamaSpacing.lg),
+        // Quick Re-Login Device PIN
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(DreamaSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.pinSectionTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                const SizedBox(height: DreamaSpacing.xs),
+                Text(s.pinSectionDesc, style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText, height: 1.4)),
+                const SizedBox(height: DreamaSpacing.xs),
+                Text(
+                  session.hasDevicePin ? s.pinActiveStatus : s.pinNotSetStatus,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: session.hasDevicePin ? DreamaColors.riskLow : DreamaColors.mutedText,
+                  ),
+                ),
+                const SizedBox(height: DreamaSpacing.md),
+                DreamaFieldLabel(s.newPinLabel),
+                TextField(
+                  key: const Key('profile_pin_input'),
+                  controller: _pinCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(counterText: '', hintText: '••••'),
+                ),
+                const SizedBox(height: DreamaSpacing.sm),
+                DreamaFieldLabel(s.confirmPinLabel),
+                TextField(
+                  key: const Key('profile_pin_confirm_input'),
+                  controller: _pinConfirmCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(counterText: '', hintText: '••••'),
+                ),
+                const SizedBox(height: DreamaSpacing.md),
+                OutlinedButton(
+                  key: const Key('profile_save_pin_button'),
+                  onPressed: _savingPin ? null : _savePin,
+                  child: Text(s.savePinCta),
+                ),
+                if (session.hasDevicePin) ...[
+                  const SizedBox(height: DreamaSpacing.sm),
+                  OutlinedButton(
+                    key: const Key('profile_lock_now_button'),
+                    onPressed: () => ref.read(sessionProvider.notifier).lockWithPin(),
+                    child: Text(s.lockNowCta),
+                  ),
+                  const SizedBox(height: DreamaSpacing.sm),
+                  TextButton(
+                    key: const Key('profile_remove_pin_button'),
+                    onPressed: _removePin,
+                    child: Text(s.removePinCta),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: DreamaSpacing.lg),
+        // Password + Email OTP 2FA Setup
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(DreamaSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.password2faTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                const SizedBox(height: DreamaSpacing.xs),
+                Text(s.password2faBody, style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText, height: 1.4)),
+                if (user?.hasPassword == true) ...[
+                  const SizedBox(height: DreamaSpacing.xs),
+                  Text(s.password2faEnabled, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: DreamaColors.riskLow)),
+                  const SizedBox(height: DreamaSpacing.md),
+                  DreamaFieldLabel(s.currentPasswordLabel),
+                  TextField(
+                    controller: _curPasswordCtrl,
+                    obscureText: true,
+                  ),
+                ],
+                const SizedBox(height: DreamaSpacing.md),
+                DreamaFieldLabel(s.newPasswordLabel),
+                TextField(
+                  key: const Key('profile_new_password_input'),
+                  controller: _newPasswordCtrl,
+                  obscureText: true,
+                ),
+                const SizedBox(height: DreamaSpacing.md),
+                OutlinedButton(
+                  key: const Key('profile_save_password_button'),
+                  onPressed: _savingPassword ? null : _savePassword,
+                  child: Text(s.savePasswordCta),
+                ),
               ],
             ),
           ),
@@ -269,7 +556,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     DropdownButtonFormField<String>(
                       initialValue: states.any((e) => e.name == _selectedState) ? _selectedState : null,
                       isExpanded: true,
-                      decoration: const InputDecoration(hintText: 'Select state'),
+                      decoration: InputDecoration(hintText: s.selectStateHint),
                       items: states.map((e) => DropdownMenuItem(value: e.name, child: Text(e.name))).toList(),
                       onChanged: (v) => setState(() {
                         _selectedState = v;
@@ -281,7 +568,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     DropdownButtonFormField<String>(
                       initialValue: lgas.contains(_selectedLga) ? _selectedLga : null,
                       isExpanded: true,
-                      decoration: const InputDecoration(hintText: 'Select LGA'),
+                      decoration: InputDecoration(hintText: s.selectLgaHint),
                       items: lgas.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
                       onChanged: lgas.isEmpty ? null : (v) => setState(() => _selectedLga = v),
                     ),
@@ -303,7 +590,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Privacy and data rights (NDPR)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                Text(s.privacyDataRightsTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
                 const SizedBox(height: DreamaSpacing.md),
                 OutlinedButton(
                   key: const Key('profile_export_button'),

@@ -133,8 +133,8 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),
           children: [
             DreamaFieldLabel(
-              'Blood sugar reading',
-              helper: 'Unit (mmol/L or mg/dL) is detected automatically from the number',
+              s.bloodSugarReadingLabel,
+              helper: s.bloodSugarUnitHelper,
             ),
             TextField(
               key: const Key('monitor_glucose_input'),
@@ -161,7 +161,7 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Is this $raw mg/dL or $raw mmol/L?',
+                      s.ambiguousGlucosePrompt(raw),
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink),
                     ),
                     const SizedBox(height: DreamaSpacing.sm),
@@ -189,7 +189,7 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
               ),
             ],
             const SizedBox(height: DreamaSpacing.s2xl),
-            const DreamaFieldLabel('When was this reading taken?'),
+            DreamaFieldLabel(s.whenReadingTaken),
             for (final ctx in const ['fasting', 'after_meal', 'random', 'bedtime']) ...[
               DreamaOptionTile(
                 key: Key('ctx_$ctx'),

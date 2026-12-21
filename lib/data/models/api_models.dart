@@ -4,59 +4,96 @@ class UserProfile {
   const UserProfile({
     required this.id,
     this.name,
+    this.username,
     this.email,
     this.phone,
     this.language = 'en',
+    this.gender,
     this.state,
     this.lga,
     this.status = 'active',
+    this.hasPassword = false,
     this.consentVersion,
     this.consentedAt,
   });
 
   final int id;
   final String? name;
+  final String? username;
   final String? email;
   final String? phone;
   final String language;
+  final String? gender; // 'male' | 'female'
   final String? state;
   final String? lga;
   final String status;
+  final bool hasPassword;
   final String? consentVersion;
   final String? consentedAt;
 
   bool get hasConsent => consentVersion != null && consentVersion!.isNotEmpty;
 
+  String get displayName {
+    if (name != null && name!.trim().isNotEmpty) return name!.trim();
+    if (username != null && username!.trim().isNotEmpty) return '@${username!.trim()}';
+    return email ?? '';
+  }
+
   UserProfile copyWith({
     String? name,
+    String? username,
     String? language,
+    String? gender,
     String? state,
     String? lga,
+    bool? hasPassword,
     String? consentVersion,
     String? consentedAt,
   }) =>
       UserProfile(
         id: id,
         name: name ?? this.name,
+        username: username ?? this.username,
         email: email,
         phone: phone,
         language: language ?? this.language,
+        gender: gender ?? this.gender,
         state: state ?? this.state,
         lga: lga ?? this.lga,
         status: status,
+        hasPassword: hasPassword ?? this.hasPassword,
         consentVersion: consentVersion ?? this.consentVersion,
         consentedAt: consentedAt ?? this.consentedAt,
       );
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'username': username,
+        'email': email,
+        'phone': phone,
+        'language': language,
+        'gender': gender,
+        'state': state,
+        'lga': lga,
+        'status': status,
+        'has_password': hasPassword,
+        'consent_version': consentVersion,
+        'consented_at': consentedAt,
+      };
+
   factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
         id: (json['id'] as num?)?.toInt() ?? 0,
         name: json['name'] as String?,
+        username: json['username'] as String?,
         email: json['email'] as String?,
         phone: json['phone'] as String?,
         language: (json['language'] as String?) ?? 'en',
+        gender: json['gender'] as String?,
         state: json['state'] as String?,
         lga: json['lga'] as String?,
         status: (json['status'] as String?) ?? 'active',
+        hasPassword: json['has_password'] == true,
         consentVersion: json['consent_version'] as String?,
         consentedAt: json['consented_at'] as String?,
       );
@@ -70,6 +107,20 @@ class AuthSession {
 
   final String token;
   final UserProfile user;
+}
+
+class PasswordLoginResult {
+  const PasswordLoginResult({
+    required this.requiresTwoFactor,
+    this.maskedEmail,
+    this.expiresInSeconds = 600,
+    this.session,
+  });
+
+  final bool requiresTwoFactor;
+  final String? maskedEmail;
+  final int expiresInSeconds;
+  final AuthSession? session;
 }
 
 class ScreeningRecord {

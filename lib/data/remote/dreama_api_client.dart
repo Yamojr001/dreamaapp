@@ -23,6 +23,17 @@ class DreamaApiException implements Exception {
 abstract class DreamaApi {
   Future<int> requestOtp({required String email, String language = 'en'});
   Future<AuthSession> verifyOtp({required String email, required String code, String language = 'en'});
+  Future<PasswordLoginResult> loginWithPassword({
+    required String identifier,
+    required String password,
+    String? otpCode,
+    String language = 'en',
+  });
+  Future<UserProfile> updatePassword(
+    String token, {
+    String? currentPassword,
+    required String password,
+  });
   Future<void> logout(String token);
   Future<void> recordConsent(String token, {required String policyVersion});
   Future<Map<String, dynamic>> getCurrentRules();
@@ -67,6 +78,8 @@ abstract class DreamaApi {
   Future<UserProfile> updateProfile(
     String token, {
     String? name,
+    String? username,
+    String? gender,
     String? language,
     String? state,
     String? lga,
@@ -159,9 +172,13 @@ class DioDreamaApiClient implements DreamaApi {
   @override
   Future<int> requestOtp({required String email, String language = 'en'}) async {
     try {
+      final cleaned = email.trim().toLowerCase();
+      final payload = cleaned.contains('@')
+          ? {'email': cleaned, 'language': language}
+          : {'username': cleaned, 'language': language};
       final res = await _dio.post<Map<String, dynamic>>(
         '/auth/request-otp',
-        data: {'email': email.trim(), 'language': language},
+        data: payload,
       );
       return (res.data?['expires_in_seconds'] as num?)?.toInt() ?? 600;
     } on DioException catch (e) {
@@ -176,14 +193,77 @@ class DioDreamaApiClient implements DreamaApi {
     String language = 'en',
   }) async {
     try {
+      final cleaned = email.trim().toLowerCase();
+      final payload = cleaned.contains('@')
+          ? {'email': cleaned, 'code': code, 'language': language}
+          : {'username': cleaned, 'code': code, 'language': language};
       final res = await _dio.post<Map<String, dynamic>>(
         '/auth/verify-otp',
-        data: {'email': email.trim(), 'code': code, 'language': language},
+        data: payload,
       );
       final data = res.data ?? const <String, dynamic>{};
       final token = data['token'] as String? ?? '';
       final userMap = _unwrapObject(data['user']);
       return AuthSession(token: token, user: UserProfile.fromJson(userMap));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<PasswordLoginResult> loginWithPassword({
+    required String identifier,
+    required String password,
+    String? otpCode,
+    String language = 'en',
+  }) async {
+    try {
+      final cleaned = identifier.trim().toLowerCase();
+      final data = <String, dynamic>{
+        if (cleaned.contains('@')) 'email': cleaned else 'username': cleaned,
+        'password': password,
+        'language': language,
+        if (otpCode != null && otpCode.isNotEmpty) 'otp_code': otpCode,
+      };
+      final res = await _dio.post<Map<String, dynamic>>('/auth/login', data: data);
+      final body = res.data ?? const <String, dynamic>{};
+      final requires2fa = body['requires_two_factor'] == true;
+      if (requires2fa) {
+        return PasswordLoginResult(
+          requiresTwoFactor: true,
+          maskedEmail: body['masked_email'] as String?,
+          expiresInSeconds: (body['expires_in_seconds'] as num?)?.toInt() ?? 600,
+        );
+      }
+      final token = body['token'] as String? ?? '';
+      final userMap = _unwrapObject(body['user']);
+      return PasswordLoginResult(
+        requiresTwoFactor: false,
+        session: AuthSession(token: token, user: UserProfile.fromJson(userMap)),
+      );
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<UserProfile> updatePassword(
+    String token, {
+    String? currentPassword,
+    required String password,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/me/password',
+        data: {
+          if (currentPassword != null && currentPassword.isNotEmpty)
+            'current_password': currentPassword,
+          'password': password,
+        },
+        options: _auth(token),
+      );
+      final userMap = _unwrapObject(res.data?['user']);
+      return UserProfile.fromJson(userMap);
     } on DioException catch (e) {
       throw _mapError(e);
     }
@@ -434,6 +514,8 @@ class DioDreamaApiClient implements DreamaApi {
   Future<UserProfile> updateProfile(
     String token, {
     String? name,
+    String? username,
+    String? gender,
     String? language,
     String? state,
     String? lga,
@@ -441,6 +523,8 @@ class DioDreamaApiClient implements DreamaApi {
     try {
       final body = <String, dynamic>{};
       if (name != null) body['name'] = name;
+      if (username != null) body['username'] = username;
+      if (gender != null) body['gender'] = gender;
       if (language != null) body['language'] = language;
       if (state != null) body['state'] = state;
       if (lga != null) body['lga'] = lga;

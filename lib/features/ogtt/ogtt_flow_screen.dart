@@ -57,6 +57,9 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
   @override
   void initState() {
     super.initState();
+    if (ref.read(sessionProvider).user?.gender == 'male') {
+      _pregnant = false;
+    }
     _hydrateActiveOgtt();
   }
 
@@ -140,21 +143,19 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
   }
 
   Future<void> _startEligibility() async {
-    if (_pregnant == null || _diagnosed == null || _unwellToday == null) {
-      setState(() => _error = 'Answer all three eligibility questions before starting.');
+    final s = ref.read(stringsProvider);
+    final isMale = ref.read(sessionProvider).user?.gender == 'male';
+    final effectivePregnant = isMale ? false : _pregnant;
+    if (effectivePregnant == null || _diagnosed == null || _unwellToday == null) {
+      setState(() => _error = s.ogttErrEligMissing);
       return;
     }
-    if (_pregnant! || _diagnosed! || _unwellToday!) {
-      setState(
-        () => _error = 'OGTT cannot be started right now. Speak with a nurse or doctor first.',
-      );
+    if (effectivePregnant || _diagnosed! || _unwellToday!) {
+      setState(() => _error = s.ogttErrEligBlocked);
       return;
     }
     if (!_fasted8To14 || !_drinkReady || !_canRest2h) {
-      setState(
-        () => _error =
-            'Confirm all three preparation steps (8 to 14 hours fasting, glucose drink ready, and 2 hours rest).',
-      );
+      setState(() => _error = s.ogttErrPrep);
       return;
     }
 
@@ -322,13 +323,8 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
   Future<void> _showAbandonSheet() async {
     final rec = _record;
     if (rec == null) return;
-    const reasons = [
-      ('ate_or_drank', 'Ate food or drank something other than water'),
-      ('vomited', 'Vomited after the glucose drink'),
-      ('unwell', 'Felt unwell during the wait'),
-      ('ran_out_of_time', 'Ran out of time for the 2-hour reading'),
-      ('other', 'Other reason'),
-    ];
+    final s = ref.read(stringsProvider);
+    final reasons = s.ogttAbandonReasons;
 
     final chosen = await showModalBottomSheet<String>(
       context: context,
@@ -339,9 +335,9 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Why are you stopping this OGTT?',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+              Text(
+                s.ogttAbandonTitle,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: DreamaColors.ink),
               ),
               const SizedBox(height: DreamaSpacing.md),
               for (final (code, label) in reasons) ...[
@@ -415,29 +411,29 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
   }
 
   Widget _buildEligibilityStep(DreamaStrings s) {
+    final isMale = ref.watch(sessionProvider).user?.gender == 'male';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Before you begin (O1 & O2)',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+        Text(
+          s.ogttBeforeBegin,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
         ),
         const SizedBox(height: DreamaSpacing.sm),
-        DreamaInfoNotice(
-          message:
-              'When you start the 2-hour timer, Dreama asks permission for notifications and exact alarms so we can alert you when your second reading is due.',
-        ),
+        DreamaInfoNotice(message: s.ogttPermNotice),
         const SizedBox(height: DreamaSpacing.xl),
-        const DreamaFieldLabel('Are you pregnant now?'),
-        _yesNoRow('ogtt_preg', _pregnant, (v) => setState(() => _pregnant = v), s),
-        const SizedBox(height: DreamaSpacing.lg),
-        const DreamaFieldLabel('Has a doctor already told you that you have diabetes?'),
+        if (!isMale) ...[
+          DreamaFieldLabel(s.ogttQPregnant),
+          _yesNoRow('ogtt_preg', _pregnant, (v) => setState(() => _pregnant = v), s),
+          const SizedBox(height: DreamaSpacing.lg),
+        ],
+        DreamaFieldLabel(s.ogttQDiagnosed),
         _yesNoRow('ogtt_diag', _diagnosed, (v) => setState(() => _diagnosed = v), s),
         const SizedBox(height: DreamaSpacing.lg),
-        const DreamaFieldLabel('Are you feeling unwell today (fever, vomiting, or acute illness)?'),
+        DreamaFieldLabel(s.ogttQUnwell),
         _yesNoRow('ogtt_unwell', _unwellToday, (v) => setState(() => _unwellToday = v), s),
         const SizedBox(height: DreamaSpacing.s2xl),
-        const DreamaFieldLabel('Preparation checklist'),
+        DreamaFieldLabel(s.ogttPrepTitle),
         DreamaOptionTile(
           key: const Key('ogtt_prep_fasted'),
           label: s.ogttFastingPrep,
@@ -448,7 +444,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
         const SizedBox(height: DreamaSpacing.sm),
         DreamaOptionTile(
           key: const Key('ogtt_prep_drink'),
-          label: '75 g glucose drink is ready',
+          label: s.ogttPrepDrink,
           selected: _drinkReady,
           multiSelect: true,
           onTap: () => setState(() => _drinkReady = !_drinkReady),
@@ -456,7 +452,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
         const SizedBox(height: DreamaSpacing.sm),
         DreamaOptionTile(
           key: const Key('ogtt_prep_rest'),
-          label: 'I can rest quietly for 2 hours without eating or smoking',
+          label: s.ogttPrepRest,
           selected: _canRest2h,
           multiSelect: true,
           onTap: () => setState(() => _canRest2h = !_canRest2h),
@@ -465,7 +461,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
         FilledButton(
           key: const Key('ogtt_start_button'),
           onPressed: _busy ? null : _startEligibility,
-          child: const Text('Start OGTT'),
+          child: Text(s.ogttStartBtn),
         ),
       ],
     );
@@ -476,17 +472,17 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Reading 1: Fasting blood sugar (0 min)',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+        Text(
+          s.ogttR1Title,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
         ),
         const SizedBox(height: DreamaSpacing.sm),
-        const Text(
-          'Take this reading BEFORE drinking the glucose solution. Very low or very high baseline readings will stop the test safely before the drink.',
-          style: TextStyle(fontSize: 15, color: DreamaColors.mutedText, height: 1.45),
+        Text(
+          s.ogttR1Help,
+          style: const TextStyle(fontSize: 15, color: DreamaColors.mutedText, height: 1.45),
         ),
         const SizedBox(height: DreamaSpacing.xl),
-        const DreamaFieldLabel('Fasting blood sugar value'),
+        DreamaFieldLabel(s.ogttR1Label),
         TextField(
           key: const Key('ogtt_baseline_input'),
           controller: _baselineCtrl,
@@ -530,12 +526,12 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
         FilledButton(
           key: const Key('ogtt_save_baseline_button'),
           onPressed: _busy ? null : _submitBaseline,
-          child: const Text('Save Reading 1'),
+          child: Text(s.ogttSaveR1),
         ),
         const SizedBox(height: DreamaSpacing.md),
         OutlinedButton(
           onPressed: _busy ? null : _showAbandonSheet,
-          child: const Text('Stop test'),
+          child: Text(s.ogttStopTest),
         ),
       ],
     );
@@ -545,9 +541,9 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Take your 75 g glucose drink',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+        Text(
+          s.ogttDrinkTitle,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
         ),
         const SizedBox(height: DreamaSpacing.md),
         Card(
@@ -556,7 +552,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Reading 1 recorded', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                Text(s.ogttR1Recorded, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
                 const SizedBox(height: 4),
                 Text(
                   '${rec.baselineMgdl ?? '-'} mg/dL · ${s.ogttCategoryLabel(rec.baselineCategory)}',
@@ -567,20 +563,20 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
           ),
         ),
         const SizedBox(height: DreamaSpacing.lg),
-        const Text(
-          'Finish the glucose drink within 5 minutes, then tap Start 2-hour timer right away. Rest quietly and avoid food, juice, or smoking during the 2-hour wait.',
-          style: TextStyle(fontSize: 16, color: DreamaColors.ink, height: 1.5),
+        Text(
+          s.ogttDrinkBody,
+          style: const TextStyle(fontSize: 16, color: DreamaColors.ink, height: 1.5),
         ),
         const SizedBox(height: DreamaSpacing.s2xl),
         FilledButton(
           key: const Key('ogtt_start_timer_button'),
           onPressed: _busy ? null : _startTwoHourTimer,
-          child: const Text('Start 2-hour timer'),
+          child: Text(s.ogttStartTimerBtn),
         ),
         const SizedBox(height: DreamaSpacing.md),
         OutlinedButton(
           onPressed: _busy ? null : _showAbandonSheet,
-          child: const Text('Stop test'),
+          child: Text(s.ogttStopTest),
         ),
       ],
     );
@@ -597,9 +593,9 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '2-hour wait timer',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+        Text(
+          s.ogttTimerTitle,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
         ),
         const SizedBox(height: DreamaSpacing.lg),
         Card(
@@ -609,7 +605,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isDue ? 'Second reading is due now' : 'Time remaining',
+                  isDue ? s.ogttDueNow : s.ogttTimeRemaining,
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.mutedText),
                 ),
                 const SizedBox(height: DreamaSpacing.xs),
@@ -624,14 +620,13 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
                   ),
                 ),
                 const SizedBox(height: DreamaSpacing.md),
-                // Build Guide 7.4: Always show due wall-clock time onscreen in case notifications are blocked
                 Row(
                   children: [
                     const Icon(Icons.schedule_sharp, size: 18, color: DreamaColors.duskIndigo),
                     const SizedBox(width: DreamaSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Second reading due at ${_formatWallTime(dueAt)} (elapsed: $elapsedMin min)',
+                        s.ogttDueAtLine(_formatWallTime(dueAt), elapsedMin),
                         key: const Key('ogtt_due_time_label'),
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink),
                       ),
@@ -639,9 +634,9 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
                   ],
                 ),
                 const SizedBox(height: DreamaSpacing.sm),
-                const Text(
-                  'This timer uses a saved timestamp, so closing the app or restarting your phone will not lose your progress.',
-                  style: TextStyle(fontSize: 13, color: DreamaColors.mutedText, height: 1.4),
+                Text(
+                  s.ogttTimerPersistNote,
+                  style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText, height: 1.4),
                 ),
               ],
             ),
@@ -655,13 +650,13 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
         FilledButton(
           key: const Key('ogtt_open_second_reading_button'),
           onPressed: () => setState(() => _enterSecondReading = true),
-          child: const Text('Enter Reading 2 (2-hour)'),
+          child: Text(s.ogttEnterR2Btn),
         ),
         const SizedBox(height: DreamaSpacing.md),
         OutlinedButton(
           key: const Key('ogtt_abandon_button'),
           onPressed: _busy ? null : _showAbandonSheet,
-          child: const Text('Stop test'),
+          child: Text(s.ogttStopTest),
         ),
       ],
     );
@@ -675,13 +670,13 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Reading 2: 2-hour blood sugar',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+        Text(
+          s.ogttR2Title,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: DreamaColors.ink),
         ),
         const SizedBox(height: DreamaSpacing.xs),
         Text(
-          'Elapsed time since glucose drink: $elapsedMin minutes.',
+          s.ogttElapsedMinutes(elapsedMin),
           style: const TextStyle(fontSize: 15, color: DreamaColors.mutedText),
         ),
         if (elapsedMin > 130) ...[
@@ -689,7 +684,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
           DreamaInfoNotice(message: s.ogttLateNote, icon: Icons.warning_sharp),
         ],
         const SizedBox(height: DreamaSpacing.xl),
-        const DreamaFieldLabel('2-hour blood sugar value'),
+        DreamaFieldLabel(s.ogttR2Label),
         TextField(
           key: const Key('ogtt_second_input'),
           controller: _secondCtrl,
@@ -733,12 +728,12 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
         FilledButton(
           key: const Key('ogtt_finish_button'),
           onPressed: _busy ? null : _submitSecondReading,
-          child: const Text('Complete OGTT and view result'),
+          child: Text(s.ogttCompleteBtn),
         ),
         const SizedBox(height: DreamaSpacing.md),
         OutlinedButton(
           onPressed: () => setState(() => _enterSecondReading = false),
-          child: const Text('Back to timer'),
+          child: Text(s.ogttBackToTimer),
         ),
       ],
     );
@@ -754,9 +749,9 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Your OGTT result',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+        Text(
+          s.ogttResultTitle,
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: DreamaColors.ink),
         ),
         const SizedBox(height: DreamaSpacing.lg),
         Container(
@@ -793,7 +788,7 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
             child: Column(
               children: [
                 _readingRow(
-                  'Fasting (0 min)',
+                  s.ogttFastingRow,
                   '${rec.baselineMgdl ?? '-'} mg/dL',
                   s.ogttCategoryLabel(rec.baselineCategory),
                 ),

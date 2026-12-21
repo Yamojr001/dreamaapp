@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/dreama_theme.dart';
 import 'features/auth/consent_screen.dart';
+import 'features/auth/pin_lock_screen.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/home/main_shell_screen.dart';
 import 'features/shared/app_providers.dart';
@@ -11,16 +12,33 @@ void main() {
   runApp(const ProviderScope(child: DreamaApp()));
 }
 
-class DreamaApp extends ConsumerWidget {
+class DreamaApp extends ConsumerStatefulWidget {
   const DreamaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DreamaApp> createState() => _DreamaAppState();
+}
+
+class _DreamaAppState extends ConsumerState<DreamaApp> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(sessionProvider.notifier).hydratePersistedSession();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
 
     Widget home;
     if (!session.isSignedIn) {
       home = const WelcomeScreen();
+    } else if (session.pinLocked) {
+      home = const PinLockScreen();
     } else if (!session.user!.hasConsent) {
       home = const ConsentScreen();
     } else {

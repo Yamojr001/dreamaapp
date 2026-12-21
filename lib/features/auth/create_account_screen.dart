@@ -5,7 +5,9 @@ import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
 import 'verify_code_screen.dart';
 
-/// Email-only OTP sign-up / sign-in screen.
+/// Member sign-up / sign-in screen supporting:
+/// 1) Email or Username + 6-digit Email OTP
+/// 2) Email or Username + Password + 6-digit Email OTP (2FA)
 class CreateAccountScreen extends ConsumerStatefulWidget {
   const CreateAccountScreen({
     super.key,
@@ -19,28 +21,38 @@ class CreateAccountScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _usePassword2fa = false;
   bool _submitting = false;
   String? _error;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  String? _validateEmail() {
-    final email = _emailController.text.trim();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      return 'Enter a valid email address (for example amina@example.com).';
+  bool _isValidIdentifier(String raw) {
+    final trimmed = raw.trim().toLowerCase();
+    if (trimmed.contains('@')) {
+      return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed);
     }
-    return null;
+    return RegExp(r'^[a-z0-9._-]{3,40}$').hasMatch(trimmed);
   }
 
   Future<void> _submit() async {
-    final validationError = _validateEmail();
-    if (validationError != null) {
-      setState(() => _error = validationError);
+    final s = ref.read(stringsProvider);
+    final identifier = _identifierController.text.trim().toLowerCase();
+    if (!_isValidIdentifier(identifier)) {
+      setState(() => _error = s.errInvalidIdentifier);
+      return;
+    }
+
+    final password = _passwordController.text;
+    if (_usePassword2fa && password.isEmpty) {
+      setState(() => _error = s.errEnterPassword);
       return;
     }
 
@@ -51,20 +63,50 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
 
     final lang = ref.read(languageProvider);
     final api = ref.read(dreamaApiProvider);
-    final email = _emailController.text.trim().toLowerCase();
 
     try {
-      final expires = await api.requestOtp(email: email, language: lang);
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => VerifyCodeScreen(
-            email: email,
-            expiresInSeconds: expires,
-            onOnboardingFinished: widget.onOnboardingFinished,
+      if (!_usePassword2fa) {
+        final expires = await api.requestOtp(email: identifier, language: lang);
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => VerifyCodeScreen(
+              email: identifier,
+              expiresInSeconds: expires,
+              onOnboardingFinished: widget.onOnboardingFinished,
+            ),
           ),
-        ),
-      );
+        );
+      } else {
+        final res = await api.loginWithPassword(
+          identifier: identifier,
+          password: password,
+          language: lang,
+        );
+        if (!mounted) return;
+        if (res.requiresTwoFactor) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => VerifyCodeScreen(
+                email: identifier,
+                passwordFor2fa: password,
+                displayTarget: res.maskedEmail ?? identifier,
+                expiresInSeconds: res.expiresInSeconds,
+                onOnboardingFinished: widget.onOnboardingFinished,
+              ),
+            ),
+          );
+          return;
+        }
+        if (res.session != null) {
+          ref.read(sessionProvider.notifier).setAuthenticated(res.session!);
+          if (widget.onOnboardingFinished != null) {
+            widget.onOnboardingFinished!();
+          } else {
+            Navigator.of(context).popUntil((route) => route.isFirst);
+          }
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -83,22 +125,62 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
         child: ListView(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),
           children: [
+            Row(
+              children: [
+                Expanded(
+                  child: DreamaOptionTile(
+                    key: const Key('auth_mode_otp'),
+                    label: s.authModeOtp,
+                    selected: !_usePassword2fa,
+                    onTap: () => setState(() {
+                      _usePassword2fa = false;
+                      _error = null;
+                    }),
+                  ),
+                ),
+                const SizedBox(width: DreamaSpacing.sm),
+                Expanded(
+                  child: DreamaOptionTile(
+                    key: const Key('auth_mode_password_2fa'),
+                    label: s.authModePassword2fa,
+                    selected: _usePassword2fa,
+                    onTap: () => setState(() {
+                      _usePassword2fa = true;
+                      _error = null;
+                    }),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: DreamaSpacing.lg),
             Text(
               s.createAccountSubtitle,
-              style: const TextStyle(fontSize: 16, color: DreamaColors.mutedText, height: 1.5),
+              style: const TextStyle(fontSize: 15, color: DreamaColors.mutedText, height: 1.5),
             ),
-            const SizedBox(height: DreamaSpacing.s2xl),
-            DreamaFieldLabel(s.emailLabel),
+            const SizedBox(height: DreamaSpacing.xl),
+            DreamaFieldLabel(s.identifierLabel),
             TextField(
               key: const Key('auth_email_input'),
-              controller: _emailController,
+              controller: _identifierController,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
               enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(hintText: s.emailHint),
-              onSubmitted: (_) => _submit(),
+              textInputAction: _usePassword2fa ? TextInputAction.next : TextInputAction.done,
+              decoration: InputDecoration(hintText: s.identifierHint),
+              onSubmitted: _usePassword2fa ? null : (_) => _submit(),
             ),
+            if (_usePassword2fa) ...[
+              const SizedBox(height: DreamaSpacing.lg),
+              DreamaFieldLabel(s.passwordLabel),
+              TextField(
+                key: const Key('auth_password_input'),
+                controller: _passwordController,
+                obscureText: true,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(hintText: s.passwordHint),
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: DreamaSpacing.lg),
               DreamaErrorBanner(message: _error!),
@@ -112,7 +194,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2, color: DreamaColors.onDuskIndigo),
                     )
-                  : Text(s.sendCodeCta),
+                  : Text(_usePassword2fa ? s.continue2faCta : s.sendCodeCta),
             ),
           ],
         ),
