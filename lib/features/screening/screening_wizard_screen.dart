@@ -516,7 +516,13 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
             icon: const Icon(Icons.arrow_back_sharp),
             onPressed: _handleBack,
           ),
-          title: Text(s.ageRequirementTitle),
+          title: Row(
+            children: [
+              const DreamaBrandLogo(size: 24, borderRadius: 5),
+              const SizedBox(width: DreamaSpacing.sm),
+              Expanded(child: Text(s.ageRequirementTitle)),
+            ],
+          ),
         ),
         body: SafeArea(
           child: Padding(
@@ -557,7 +563,13 @@ class _ScreeningWizardScreenState extends ConsumerState<ScreeningWizardScreen> {
           icon: const Icon(Icons.arrow_back_sharp),
           onPressed: _handleBack,
         ),
-        title: Text(s.stepOf(_step + 1, _totalSteps)),
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 24, borderRadius: 5),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.stepOf(_step + 1, _totalSteps))),
+          ],
+        ),
       ),
       body: SafeArea(
         child: Column(

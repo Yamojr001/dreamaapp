@@ -12,6 +12,12 @@ abstract class OgttNotificationService {
     required String body,
   });
   Future<void> cancelReminder(String testId);
+  Future<void> scheduleCheckupReminder({
+    required DateTime dueAt,
+    required String title,
+    required String body,
+  });
+  Future<void> cancelCheckupReminder();
 }
 
 class FlutterLocalOgttNotificationService implements OgttNotificationService {
@@ -91,10 +97,65 @@ class FlutterLocalOgttNotificationService implements OgttNotificationService {
     }
   }
 
+  static const _checkupNotificationId = 900001;
+
   @override
   Future<void> cancelReminder(String testId) async {
     try {
       await _plugin.cancel(_notificationId(testId));
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> scheduleCheckupReminder({
+    required DateTime dueAt,
+    required String title,
+    required String body,
+  }) async {
+    await _ensureInitialized();
+    final now = DateTime.now();
+    final target = dueAt.isAfter(now) ? dueAt : now.add(const Duration(minutes: 1));
+    final scheduled = tz.TZDateTime.from(target.toUtc(), tz.UTC);
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'dreama_checkup_reminders',
+        'Checkup schedule reminders',
+        channelDescription: 'Reminds you when your scheduled Dreama diabetes risk or blood sugar checkup is due.',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: DarwinNotificationDetails(),
+    );
+    try {
+      await _plugin.zonedSchedule(
+        _checkupNotificationId,
+        title,
+        body,
+        scheduled,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (_) {
+      // Fallback to inexact scheduling if exact alarm permission was declined
+      try {
+        await _plugin.zonedSchedule(
+          _checkupNotificationId,
+          title,
+          body,
+          scheduled,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+        );
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<void> cancelCheckupReminder() async {
+    try {
+      await _plugin.cancel(_checkupNotificationId);
     } catch (_) {}
   }
 }
@@ -105,6 +166,9 @@ class InMemoryOgttNotificationService implements OgttNotificationService {
   bool grantPermissions = true;
   final Map<String, DateTime> scheduledReminders = {};
   final List<String> cancelledIds = [];
+  DateTime? scheduledCheckupAt;
+  String? scheduledCheckupTitle;
+  bool checkupCancelled = false;
 
   @override
   Future<bool> requestPermissions() async {
@@ -126,5 +190,22 @@ class InMemoryOgttNotificationService implements OgttNotificationService {
   Future<void> cancelReminder(String testId) async {
     scheduledReminders.remove(testId);
     cancelledIds.add(testId);
+  }
+
+  @override
+  Future<void> scheduleCheckupReminder({
+    required DateTime dueAt,
+    required String title,
+    required String body,
+  }) async {
+    scheduledCheckupAt = dueAt;
+    scheduledCheckupTitle = title;
+    checkupCancelled = false;
+  }
+
+  @override
+  Future<void> cancelCheckupReminder() async {
+    scheduledCheckupAt = null;
+    checkupCancelled = true;
   }
 }

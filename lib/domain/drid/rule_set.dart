@@ -23,12 +23,20 @@ class RuleSet {
     required this.version,
     required this.weights,
     required this.tiers,
+    required this.severeLowAlertMgdl,
     required this.lowAlertMgdl,
     required this.highAlertMgdl,
     required this.diagnosticFastingMgdl,
     required this.diagnosticHba1cTenths,
     required this.diagnosticOgttOverall,
     required this.diagnosticMinTier,
+    required this.fastingElevatedMgdl,
+    required this.fastingElevatedMinTier,
+    required this.ogttImpairedOverall,
+    required this.ogttImpairedMinTier,
+    required this.randomWithSymptomsMgdl,
+    required this.randomWithSymptomsMinTier,
+    required this.randomSuddenOnsetTier,
     required this.labMaxAgeDays,
     required this.highConfMinAnswered,
     required this.mediumConfMinAnswered,
@@ -44,12 +52,20 @@ class RuleSet {
   final String version;
   final Map<String, int> weights;
   final List<TierRule> tiers;
+  final int severeLowAlertMgdl;
   final int lowAlertMgdl;
   final int highAlertMgdl;
   final int diagnosticFastingMgdl;
   final int diagnosticHba1cTenths;
   final String diagnosticOgttOverall;
   final int diagnosticMinTier;
+  final int fastingElevatedMgdl;
+  final int fastingElevatedMinTier;
+  final String ogttImpairedOverall;
+  final int ogttImpairedMinTier;
+  final int randomWithSymptomsMgdl;
+  final int randomWithSymptomsMinTier;
+  final int randomSuddenOnsetTier;
   final int labMaxAgeDays;
   final int highConfMinAnswered;
   final int mediumConfMinAnswered;
@@ -76,6 +92,7 @@ class RuleSet {
 
     final alerts = json['alerts'] as Map<String, dynamic>;
     final diag = (json['diagnostic_override'] as Map<String, dynamic>?) ?? const {};
+    final gOv = (json['glucose_overrides'] as Map<String, dynamic>?) ?? const {};
     final conf = (json['confidence'] as Map<String, dynamic>?) ?? const {};
     final sudden = (json['sudden_onset'] as Map<String, dynamic>?) ?? const {};
 
@@ -83,12 +100,20 @@ class RuleSet {
       version: json['version'] as String,
       weights: weights,
       tiers: tiersList,
+      severeLowAlertMgdl: (alerts['severe_low_mgdl'] as num?)?.toInt() ?? 54,
       lowAlertMgdl: (alerts['low_mgdl'] as num).toInt(),
       highAlertMgdl: (alerts['high_mgdl'] as num).toInt(),
       diagnosticFastingMgdl: (diag['fasting_glucose_mgdl'] as num?)?.toInt() ?? 126,
       diagnosticHba1cTenths: (diag['hba1c_tenths'] as num?)?.toInt() ?? 65,
       diagnosticOgttOverall: (diag['ogtt_overall'] as String?) ?? 'diabetes',
       diagnosticMinTier: (diag['min_tier'] as num?)?.toInt() ?? 2,
+      fastingElevatedMgdl: (gOv['fasting_elevated_mgdl'] as num?)?.toInt() ?? 100,
+      fastingElevatedMinTier: (gOv['fasting_elevated_min_tier'] as num?)?.toInt() ?? 1,
+      ogttImpairedOverall: (gOv['ogtt_impaired_overall'] as String?) ?? 'prediabetes',
+      ogttImpairedMinTier: (gOv['ogtt_impaired_min_tier'] as num?)?.toInt() ?? 1,
+      randomWithSymptomsMgdl: (gOv['random_with_symptoms_mgdl'] as num?)?.toInt() ?? 200,
+      randomWithSymptomsMinTier: (gOv['random_with_symptoms_min_tier'] as num?)?.toInt() ?? 2,
+      randomSuddenOnsetTier: (gOv['random_sudden_onset_tier'] as num?)?.toInt() ?? 3,
       labMaxAgeDays: (json['lab_max_age_days'] as num?)?.toInt() ?? 90,
       highConfMinAnswered: (conf['high_min_answered'] as num?)?.toInt() ?? 5,
       mediumConfMinAnswered: (conf['medium_min_answered'] as num?)?.toInt() ?? 5,

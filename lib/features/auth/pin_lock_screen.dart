@@ -238,13 +238,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(
-                  active == _UnlockMethod.biometric
-                      ? (session.biometricHasFace ? Icons.face_sharp : Icons.fingerprint_sharp)
-                      : Icons.lock_outline_sharp,
-                  size: 36,
-                  color: DreamaColors.duskIndigo,
-                ),
+                const DreamaBrandLogo(size: 48, borderRadius: 10),
                 const SizedBox(height: DreamaSpacing.md),
                 Text(
                   s.pinWelcomeBack(name),

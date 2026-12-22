@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
 import '../../data/reference/nigeria_locations.dart';
 import '../changes/share_with_doctor_screen.dart';
+import '../reminders/checkup_schedule_sheet.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
 
@@ -612,6 +613,33 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 );
               },
+            ),
+          ),
+        ),
+        const SizedBox(height: DreamaSpacing.lg),
+        // Checkup schedule & reminders
+        Card(
+          key: const Key('profile_checkup_schedule_card'),
+          child: Padding(
+            padding: const EdgeInsets.all(DreamaSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.scheduleTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink)),
+                const SizedBox(height: DreamaSpacing.xs),
+                Text(
+                  session.checkupSchedule.enabled && session.checkupSchedule.nextDueAt != null
+                      ? '${s.scheduleSummaryLabel(session.checkupSchedule.intervalValue, session.checkupSchedule.intervalUnit.name)} · ${formatShortDateTime(session.checkupSchedule.nextDueAt!)}'
+                      : s.scheduleOffLabel,
+                  style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText, height: 1.4),
+                ),
+                const SizedBox(height: DreamaSpacing.md),
+                OutlinedButton(
+                  key: const Key('profile_edit_schedule_button'),
+                  onPressed: () => showCheckupScheduleSheet(context, ref),
+                  child: Text(session.checkupSchedule.enabled ? s.scheduleEditCta : s.scheduleSetCta),
+                ),
+              ],
             ),
           ),
         ),

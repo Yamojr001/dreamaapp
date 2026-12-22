@@ -90,7 +90,15 @@ class _LocationStepScreenState extends ConsumerState<LocationStepScreen> {
     final statesAsync = ref.watch(nigeriaStatesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.locationTitle)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.locationTitle)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: statesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),

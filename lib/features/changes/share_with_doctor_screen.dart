@@ -117,7 +117,15 @@ class _ShareWithDoctorScreenState extends ConsumerState<ShareWithDoctorScreen> {
     final s = ref.watch(stringsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.shareDoctorTitle)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.shareDoctorTitle)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),

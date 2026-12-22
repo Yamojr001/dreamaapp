@@ -101,7 +101,11 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
       if (!mounted) return;
 
       if (entry.flagged == 'low' || entry.flagged == 'very_high') {
-        final alertType = entry.flagged == 'low' ? 'hypoglycemia' : 'severe_hyperglycemia';
+        final rules = await ref.read(rulesCacheRepositoryProvider).loadLocal();
+        if (!mounted) return;
+        final alertType = entry.flagged == 'low'
+            ? (entry.valueMgdl < rules.ruleSet.severeLowAlertMgdl ? 'severe_hypoglycemia' : 'hypoglycemia')
+            : 'severe_hyperglycemia';
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => ScreeningResultScreen(
@@ -131,7 +135,15 @@ class _LogBloodSugarScreenState extends ConsumerState<LogBloodSugarScreen> {
     final raw = _valueCtrl.text.trim();
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.logBloodSugarCta)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.logBloodSugarCta)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),

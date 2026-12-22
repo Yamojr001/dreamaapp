@@ -159,7 +159,15 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
     final s = ref.watch(stringsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.verifyTitle)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.verifyTitle)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),

@@ -56,7 +56,15 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     final s = ref.watch(stringsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.consentTitle)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.consentTitle)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),
@@ -71,6 +79,8 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
             _infoSection(s.consentWhyTitle, s.consentWhyBody),
             const SizedBox(height: DreamaSpacing.md),
             _infoSection(s.consentWhoTitle, s.consentWhoBody),
+            const SizedBox(height: DreamaSpacing.md),
+            DreamaInfoNotice(message: s.adaCutoffNotice),
             const SizedBox(height: DreamaSpacing.xl),
             DreamaOptionTile(
               label: s.consentCheckboxLabel,

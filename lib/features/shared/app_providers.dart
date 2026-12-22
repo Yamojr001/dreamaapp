@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/dreama_strings.dart';
 import '../../core/notifications/ogtt_notification_service.dart';
 import '../../core/security/biometric_auth_service.dart';
+import '../../data/local/checkup_schedule_store.dart';
 import '../../data/local/device_pin_auth_store.dart';
 import '../../data/local/dreama_crypto.dart';
 import '../../data/local/dreama_database.dart';
@@ -39,6 +40,11 @@ final dreamaKeyStoreProvider = Provider<DreamaKeyStore>((ref) => FlutterSecureKe
 /// Persisted device session & salted SHA-256 quick re-login PIN store.
 final devicePinAuthStoreProvider = Provider<DevicePinAuthStore>(
   (ref) => DevicePinAuthStore(ref.watch(dreamaKeyStoreProvider)),
+);
+
+/// Persisted user checkup schedule (Daily / Weekly / Monthly / Custom 1..30 days/weeks/months).
+final checkupScheduleStoreProvider = Provider<CheckupScheduleStore>(
+  (ref) => CheckupScheduleStore(ref.watch(dreamaKeyStoreProvider)),
 );
 
 /// AES-256-GCM local payload cipher.
@@ -134,6 +140,8 @@ class DreamaSessionState {
     this.glucoseLogs = const [],
     this.ogttTests = const [],
     this.activeOgtt,
+    this.pendingChangeEvent,
+    this.checkupSchedule = const CheckupSchedule(),
     this.loadingHistory = false,
     this.loadingLogs = false,
     this.syncing = false,
@@ -157,6 +165,8 @@ class DreamaSessionState {
   final List<GlucoseLogEntry> glucoseLogs;
   final List<OgttRecord> ogttTests;
   final OgttRecord? activeOgtt;
+  final ChangeEventRecord? pendingChangeEvent;
+  final CheckupSchedule checkupSchedule;
   final bool loadingHistory;
   final bool loadingLogs;
   final bool syncing;
@@ -194,6 +204,9 @@ class DreamaSessionState {
     List<OgttRecord>? ogttTests,
     OgttRecord? activeOgtt,
     bool clearActiveOgtt = false,
+    ChangeEventRecord? pendingChangeEvent,
+    bool clearPendingChangeEvent = false,
+    CheckupSchedule? checkupSchedule,
     bool? loadingHistory,
     bool? loadingLogs,
     bool? syncing,
@@ -220,6 +233,9 @@ class DreamaSessionState {
         glucoseLogs: glucoseLogs ?? this.glucoseLogs,
         ogttTests: ogttTests ?? this.ogttTests,
         activeOgtt: clearActiveOgtt ? null : (activeOgtt ?? this.activeOgtt),
+        pendingChangeEvent:
+            clearPendingChangeEvent ? null : (pendingChangeEvent ?? this.pendingChangeEvent),
+        checkupSchedule: checkupSchedule ?? this.checkupSchedule,
         loadingHistory: loadingHistory ?? this.loadingHistory,
         loadingLogs: loadingLogs ?? this.loadingLogs,
         syncing: syncing ?? this.syncing,
@@ -237,6 +253,8 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
 
   DreamaApi get _api => _ref.read(dreamaApiProvider);
   DevicePinAuthStore get _pinStore => _ref.read(devicePinAuthStoreProvider);
+  CheckupScheduleStore get _scheduleStore => _ref.read(checkupScheduleStoreProvider);
+  OgttNotificationService get _notifications => _ref.read(ogttNotificationServiceProvider);
   BiometricAuthService get _biometrics => _ref.read(biometricAuthServiceProvider);
   OfflineSyncRepository get _syncRepo => _ref.read(offlineSyncRepositoryProvider);
   RulesCacheRepository get _rulesCache => _ref.read(rulesCacheRepositoryProvider);
@@ -411,13 +429,112 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     final localLogs = await _syncRepo.loadLocalGlucoseLogs();
     final activeOgtt = await _ogttRepo.loadActiveOgtt();
     final localOgtt = await _ogttRepo.loadLocalOgttTests();
+    final schedule = await _scheduleStore.load();
     state = state.copyWith(
       screenings: localScreenings,
       glucoseLogs: localLogs,
       ogttTests: localOgtt,
       activeOgtt: activeOgtt,
       clearActiveOgtt: activeOgtt == null,
+      checkupSchedule: schedule,
     );
+  }
+
+  /// Checks server for any pending automatic Change Check-in event.
+  /// Never triggers while an urgent clinical alert is active (Spec Section 3).
+  Future<ChangeEventRecord?> checkPendingChangeEvent({bool suppressForAlert = false}) async {
+    if (suppressForAlert) return null;
+    final token = state.token;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final ev = await _api.getPendingChangeEvent(token);
+      if (!mounted) return ev;
+      state = state.copyWith(
+        pendingChangeEvent: ev,
+        clearPendingChangeEvent: ev == null,
+      );
+      return ev;
+    } catch (_) {
+      return state.pendingChangeEvent;
+    }
+  }
+
+  void clearPendingChangeEvent() {
+    state = state.copyWith(clearPendingChangeEvent: true);
+  }
+
+  Future<void> snoozePendingChangeEvent(int eventId) async {
+    final token = state.token;
+    state = state.copyWith(clearPendingChangeEvent: true);
+    if (token != null && token.isNotEmpty) {
+      try {
+        await _api.snoozeChangeEvent(token, eventId);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> dismissPendingChangeEvent(int eventId, {bool turnOff = false}) async {
+    final token = state.token;
+    state = state.copyWith(clearPendingChangeEvent: true);
+    if (token != null && token.isNotEmpty) {
+      try {
+        await _api.dismissChangeEvent(token, eventId, turnOff: turnOff);
+        if (turnOff && state.user != null) {
+          final updated = state.user!.copyWith(checkinsEnabled: false);
+          state = state.copyWith(user: updated);
+          await _pinStore.updateUser(updated);
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Saves and schedules (or disables) the user's checkup schedule reminder.
+  Future<CheckupSchedule> saveCheckupSchedule(CheckupSchedule schedule) async {
+    final now = _ref.read(clockProvider)();
+    final resolved = schedule.enabled
+        ? schedule.copyWith(
+            nextDueAt: schedule.nextDueAt ?? schedule.computeNextDue(now),
+          )
+        : schedule.copyWith(clearNextDueAt: true);
+
+    await _scheduleStore.save(resolved);
+    if (mounted) {
+      state = state.copyWith(checkupSchedule: resolved);
+    }
+
+    final s = _ref.read(stringsProvider);
+    if (resolved.enabled && resolved.nextDueAt != null) {
+      await _notifications.requestPermissions();
+      await _notifications.scheduleCheckupReminder(
+        dueAt: resolved.nextDueAt!,
+        title: s.scheduleDueTitle,
+        body: '${s.scheduleSummaryLabel(resolved.intervalValue, resolved.intervalUnit.name)} — ${s.scheduleDueBody}',
+      );
+    } else {
+      await _notifications.cancelCheckupReminder();
+    }
+    return resolved;
+  }
+
+  /// Marks the current due checkup done and advances nextDueAt by the configured interval.
+  Future<CheckupSchedule> completeCurrentCheckup() async {
+    final now = _ref.read(clockProvider)();
+    final cur = state.checkupSchedule;
+    if (!cur.enabled) return cur;
+    final next = cur.copyWith(
+      lastCompletedAt: now,
+      nextDueAt: cur.computeNextDue(now),
+    );
+    return saveCheckupSchedule(next);
+  }
+
+  /// Snoozes a due checkup pop-up by 1 day at the user's preferred reminder time.
+  Future<CheckupSchedule> snoozeCheckupOneDay() async {
+    final now = _ref.read(clockProvider)().toLocal();
+    final cur = state.checkupSchedule;
+    if (!cur.enabled) return cur;
+    final tomorrow = DateTime(now.year, now.month, now.day + 1, cur.hour, cur.minute);
+    return saveCheckupSchedule(cur.copyWith(nextDueAt: tomorrow));
   }
 
   Future<void> recordConsent({String policyVersion = '1.0'}) async {
@@ -509,6 +626,10 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
       isRulesStale: rulesState.isStale,
       monitoringMode: record.result.kind == 'monitoring' ? true : state.monitoringMode,
     );
+    // Auto-check for detected sudden change (suppressed during urgent clinical alerts)
+    if (record.result.kind != 'alert') {
+      await checkPendingChangeEvent();
+    }
     return record;
   }
 
@@ -531,6 +652,10 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     );
     final updatedLogs = await _syncRepo.loadLocalGlucoseLogs();
     state = state.copyWith(glucoseLogs: updatedLogs);
+    // Auto-check for detected sudden change (never during urgent hypoglycemia/severe hyperglycemia alerts)
+    if (entry.flagged != 'low' && entry.flagged != 'very_high') {
+      await checkPendingChangeEvent();
+    }
     return entry;
   }
 
@@ -549,6 +674,7 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
         isRulesStale: rulesState.isStale,
         syncing: false,
       );
+      await checkPendingChangeEvent();
       return summary;
     } catch (e) {
       // Keep local Drift data visible even when offline/erroring
@@ -564,9 +690,13 @@ class DreamaSessionNotifier extends StateNotifier<DreamaSessionState> {
     state = state.copyWith(screenings: updated);
   }
 
-  Future<void> refreshOgttState() async {
+  Future<void> refreshOgttState({bool syncServer = false}) async {
+    final token = state.token;
+    final all = (syncServer && token != null && token.isNotEmpty)
+        ? await _ogttRepo.refreshFromServer(token)
+        : await _ogttRepo.loadLocalOgttTests();
     final active = await _ogttRepo.loadActiveOgtt();
-    final all = await _ogttRepo.loadLocalOgttTests();
+    if (!mounted) return;
     state = state.copyWith(
       activeOgtt: active,
       clearActiveOgtt: active == null,

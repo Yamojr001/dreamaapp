@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:dreama_app/core/notifications/ogtt_notification_service.dart';
 import 'package:dreama_app/core/security/biometric_auth_service.dart';
+import 'package:dreama_app/data/local/checkup_schedule_store.dart';
 import 'package:dreama_app/data/local/dreama_crypto.dart';
 import 'package:dreama_app/data/local/dreama_database.dart';
 import 'package:dreama_app/data/models/api_models.dart';
@@ -10,6 +11,7 @@ import 'package:dreama_app/features/changes/my_changes_screen.dart';
 import 'package:dreama_app/features/changes/share_with_doctor_screen.dart';
 import 'package:dreama_app/features/history/history_screen.dart';
 import 'package:dreama_app/features/monitoring/log_blood_sugar_screen.dart';
+import 'package:dreama_app/features/ogtt/ogtt_history_screen.dart';
 import 'package:dreama_app/features/profile/profile_screen.dart';
 import 'package:dreama_app/features/screening/screening_result_screen.dart';
 import 'package:dreama_app/features/screening/screening_wizard_screen.dart';
@@ -42,6 +44,9 @@ class FakeDreamaApi implements DreamaApi {
   String nextGlucoseFlag = 'normal';
   final List<ScreeningRecord> storedScreenings = [];
   final List<GlucoseLogEntry> storedLogs = [];
+  final List<OgttRecord> storedOgtt = [];
+  ChangeEventRecord? pendingChange;
+  Map<String, dynamic>? lastSurveyAnswers;
 
   UserProfile _user = const UserProfile(
     id: 1,
@@ -271,24 +276,7 @@ class FakeDreamaApi implements DreamaApi {
   Future<List<GlucoseLogEntry>> listGlucoseLogs(String token) async => List.of(storedLogs);
 
   @override
-  Future<ChangeEventRecord?> getPendingChangeEvent(String token) async => const ChangeEventRecord(
-        id: 11,
-        referenceId: 'CH-11',
-        signals: [
-          ChangeSignal(
-            name: 'fasting_glucose',
-            direction: 'rise',
-            fromValue: 98,
-            toValue: 142,
-            fromDate: '2027-03-02',
-            toDate: '2027-03-21',
-            unit: 'mg/dL',
-          ),
-        ],
-        label: 'needs_attention',
-        status: 'pending',
-        createdAt: '2027-03-21T10:00:00Z',
-      );
+  Future<ChangeEventRecord?> getPendingChangeEvent(String token) async => pendingChange;
 
   @override
   Future<({ChangeEventRecord event, String closingMessageKey, bool hasActiveDoctorShare})> respondChangeEvent(
@@ -297,20 +285,23 @@ class FakeDreamaApi implements DreamaApi {
     required Map<String, dynamic> answers,
     String? note,
     int? responseSeconds,
-  }) async =>
-      (
-        event: const ChangeEventRecord(
-          id: 11,
-          referenceId: 'CH-11',
-          signals: [],
-          label: 'needs_attention',
-          status: 'answered',
-          createdAt: '2027-03-21T10:00:00Z',
-          closingMessageKey: 'medication_change_reported',
-        ),
+  }) async {
+    lastSurveyAnswers = Map<String, dynamic>.from(answers);
+    pendingChange = null;
+    return (
+      event: const ChangeEventRecord(
+        id: 11,
+        referenceId: 'CH-11',
+        signals: [],
+        label: 'needs_attention',
+        status: 'answered',
+        createdAt: '2027-03-21T10:00:00Z',
         closingMessageKey: 'medication_change_reported',
-        hasActiveDoctorShare: false,
-      );
+      ),
+      closingMessageKey: 'medication_change_reported',
+      hasActiveDoctorShare: false,
+    );
+  }
 
   @override
   Future<void> snoozeChangeEvent(String token, int id) async {}
@@ -470,6 +461,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('dreama_brand_logo')), findsOneWidget);
     expect(find.text('Dreama'), findsOneWidget);
     expect(find.text('Know your diabetes risk in five minutes.'), findsOneWidget);
     expect(find.text('English'), findsOneWidget);
@@ -580,7 +572,22 @@ void main() {
     expect(find.text('Get medical help now.'), findsOneWidget);
     expect(find.text('Call emergency services (112)'), findsOneWidget);
 
-    // Hypoglycemia alert
+    // Severe hypoglycemia (< 54 mg/dL) urgent alert
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          key: const ValueKey('alert_severe_hypo'),
+          home: ScreeningResultScreen(
+            result: ScreeningResult.alert('severe_hypoglycemia', 'drid-2.0.0'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Severe low blood sugar — seek care now.'), findsOneWidget);
+    expect(find.text('Call emergency services (112)'), findsOneWidget);
+
+    // Hypoglycemia (54–69 mg/dL) alert
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -592,7 +599,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Take fast sugar now.'), findsOneWidget);
+    expect(find.text('Low blood sugar — treat and recheck.'), findsOneWidget);
 
     // Severe hyperglycemia alert
     await tester.pumpWidget(
@@ -790,7 +797,7 @@ void main() {
     await tester.pumpAndSettle();
     await scrollAndTap(tester, find.byKey(const Key('save_glucose_log_button')));
 
-    expect(find.text('Take fast sugar now.'), findsOneWidget);
+    expect(find.text('Low blood sugar — treat and recheck.'), findsOneWidget);
   });
 
   testWidgets('HistoryScreen displays empty state then populated trend chart', (tester) async {
@@ -965,7 +972,25 @@ void main() {
   });
 
   testWidgets('My changes, Patterns non-causal disclaimer, and Share with my doctor 6-digit code', (tester) async {
-    final fakeApi = FakeDreamaApi();
+    final fakeApi = FakeDreamaApi()
+      ..pendingChange = const ChangeEventRecord(
+        id: 11,
+        referenceId: 'CH-11',
+        signals: [
+          ChangeSignal(
+            name: 'fasting_glucose',
+            direction: 'rise',
+            fromValue: 98,
+            toValue: 142,
+            fromDate: '2027-03-02',
+            toDate: '2027-03-21',
+            unit: 'mg/dL',
+          ),
+        ],
+        label: 'needs_attention',
+        status: 'pending',
+        createdAt: '2027-03-21T10:00:00Z',
+      );
     final db = DreamaDatabase.inMemory();
     final container = ProviderContainer(
       overrides: [
@@ -1121,6 +1146,236 @@ void main() {
 
     expect(find.text('Unlock Dreama'), findsNothing);
     expect(find.text('Your health summary'), findsOneWidget);
+  });
+
+  testWidgets('Detected change auto-pops up and opens full-form Change Check-in Survey with all sections', (tester) async {
+    final fakeApi = FakeDreamaApi()
+      ..pendingChange = const ChangeEventRecord(
+        id: 21,
+        referenceId: 'CH-21',
+        signals: [
+          ChangeSignal(
+            name: 'fasting_glucose',
+            direction: 'rise',
+            fromValue: 96,
+            toValue: 148,
+            unit: 'mg/dL',
+          ),
+        ],
+        label: 'needs_attention',
+        status: 'pending',
+        createdAt: '2027-03-21T10:00:00Z',
+      );
+    final db = DreamaDatabase.inMemory();
+    final container = ProviderContainer(
+      overrides: [
+        dreamaApiProvider.overrideWithValue(fakeApi),
+        dreamaKeyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        dreamaDatabaseProvider.overrideWithValue(db),
+        ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+      ],
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        container.dispose();
+        await db.close();
+      });
+    });
+
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-chg',
+            user: UserProfile(
+              id: 1,
+              name: 'Amina Yusuf',
+              email: 'amina@example.com',
+              gender: 'female',
+              consentVersion: '1.0',
+              contextSurveyConsented: true,
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const DreamaApp(),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+    await tester.pumpAndSettle();
+
+    // Auto pop-up appears automatically when pending change is detected!
+    expect(find.byKey(const Key('change_detected_popup')), findsOneWidget);
+    expect(find.textContaining('Fasting glucose: 96 → 148 mg/dL'), findsOneWidget);
+
+    // Tap Fill check-in survey -> opens full actual single-page form
+    await tester.tap(find.byKey(const Key('popup_change_yes')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('survey_section_when_started')), findsOneWidget);
+    expect(find.byKey(const Key('survey_section_expected')), findsOneWidget);
+    expect(find.byKey(const Key('dreama_brand_logo')), findsWidgets);
+
+    // Answer multiple sections on the single form and submit
+    await tester.tap(find.byKey(const Key('survey_opt_when_started_this_week')));
+    await tester.pump();
+    await scrollAndTap(tester, find.byKey(const Key('survey_opt_medication_started_new')));
+    await scrollAndTap(tester, find.byKey(const Key('survey_submit_button')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('survey_closing_message')), findsOneWidget);
+    expect(fakeApi.lastSurveyAnswers?['when_started'], equals('this_week'));
+    expect(fakeApi.lastSurveyAnswers?['medication'], contains('started_new'));
+  });
+
+  testWidgets('Checkup schedule supports Custom 1..30 Days/Weeks/Months, schedules notification, and pops up when due', (tester) async {
+    var now = DateTime(2027, 1, 10, 8, 0);
+    final fakeApi = FakeDreamaApi();
+    final notif = InMemoryOgttNotificationService();
+    final db = DreamaDatabase.inMemory();
+    final container = ProviderContainer(
+      overrides: [
+        clockProvider.overrideWithValue(() => now),
+        dreamaApiProvider.overrideWithValue(fakeApi),
+        dreamaKeyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        dreamaDatabaseProvider.overrideWithValue(db),
+        ogttNotificationServiceProvider.overrideWithValue(notif),
+      ],
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        container.dispose();
+        await db.close();
+      });
+    });
+
+    container.read(sessionProvider.notifier).setAuthenticated(
+          const AuthSession(
+            token: 'tok-sched',
+            user: UserProfile(
+              id: 1,
+              name: 'Sadiq Musa',
+              email: 'sadiq@example.com',
+              consentVersion: '1.0',
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const DreamaApp(),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await tester.pumpAndSettle();
+
+    // Open Checkup schedule sheet from Home screen and set Custom: 2 weeks (via quick chip + stepper -> 3 weeks)
+    await scrollAndTap(tester, find.byKey(const Key('home_edit_schedule_button')));
+    await tester.tap(find.byKey(const Key('schedule_enable_switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('schedule_preset_custom')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('schedule_quick_2w')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('schedule_quick_2w')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('schedule_increment_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('schedule_increment_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('schedule_save_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('schedule_save_button')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await tester.pumpAndSettle();
+
+    final saved = container.read(sessionProvider).checkupSchedule;
+    expect(saved.enabled, isTrue);
+    expect(saved.preset, equals(CheckupPreset.custom));
+    expect(saved.intervalValue, equals(3));
+    expect(saved.intervalUnit, equals(CheckupUnit.weeks));
+    expect(saved.nextDueAt, equals(DateTime(2027, 1, 31, 8, 0)));
+    expect(notif.scheduledCheckupAt, equals(DateTime(2027, 1, 31, 8, 0)));
+
+    // Verify 1..30 clamping and month arithmetic
+    final mSched = CheckupSchedule.fromPreset(
+      CheckupPreset.custom,
+      customValue: 45, // clamped to 30
+      customUnit: CheckupUnit.months,
+      now: DateTime(2027, 1, 31, 9, 30),
+    );
+    expect(mSched.intervalValue, equals(30));
+    expect(mSched.nextDueAt, equals(DateTime(2029, 7, 31, 8, 0)));
+  });
+
+  testWidgets('OGTT History screen shows saved fasting and 2-hour OGTT records with Dreama logo', (tester) async {
+    final fakeApi = FakeDreamaApi();
+    final db = DreamaDatabase.inMemory();
+    final container = ProviderContainer(
+      overrides: [
+        dreamaApiProvider.overrideWithValue(fakeApi),
+        dreamaKeyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        dreamaDatabaseProvider.overrideWithValue(db),
+        ogttNotificationServiceProvider.overrideWithValue(InMemoryOgttNotificationService()),
+      ],
+    );
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        container.dispose();
+        await db.close();
+      });
+    });
+
+    // Save a completed OGTT record into local Drift via OgttRepository
+    final ogttRepo = container.read(ogttRepositoryProvider);
+    final started = await ogttRepo.startOgtt(
+      token: null,
+      pregnant: false,
+      diagnosed: false,
+      unwellToday: false,
+      prepConfirmed: true,
+    );
+    final withBase = await ogttRepo.recordBaseline(
+      token: null,
+      current: started,
+      value: 108,
+      unit: 'mgdl',
+      source: 'meter',
+      time: DateTime(2027, 1, 15, 8, 0),
+    );
+    final waiting = await ogttRepo.markDrinkStarted(
+      token: null,
+      current: withBase,
+      startedAt: DateTime(2027, 1, 15, 8, 5),
+    );
+    await ogttRepo.recordSecondReading(
+      token: null,
+      current: waiting,
+      value: 168,
+      unit: 'mgdl',
+      source: 'meter',
+      time: DateTime(2027, 1, 15, 10, 20), // 135 min -> late = true
+    );
+    await container.read(sessionProvider.notifier).refreshOgttState();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: OgttHistoryScreen()),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('dreama_brand_logo')), findsOneWidget);
+    expect(find.text('OGTT history'), findsOneWidget);
+    expect(find.textContaining('108 mg/dL'), findsOneWidget);
+    expect(find.textContaining('168 mg/dL'), findsOneWidget);
+    expect(find.textContaining('Prediabetes range'), findsWidgets);
+    expect(find.textContaining('Indicative only'), findsOneWidget);
   });
 }
 

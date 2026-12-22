@@ -33,6 +33,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/dreama_logo.png
+    - assets/images/dreama_icon.png
     - assets/rules/drid-2.0.0.json
     - assets/data/nigeria_states_lgas.json
     - assets/i18n/en.json

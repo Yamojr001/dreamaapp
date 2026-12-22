@@ -155,7 +155,13 @@ class _MyChangesScreenState extends ConsumerState<MyChangesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_showPatterns ? s.patternsTitle : s.myChangesTitle),
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(_showPatterns ? s.patternsTitle : s.myChangesTitle)),
+          ],
+        ),
         actions: [
           TextButton(
             key: const Key('changes_toggle_patterns_button'),

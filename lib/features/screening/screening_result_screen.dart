@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/dreama_strings.dart';
 import '../../core/theme/dreama_theme.dart';
+import '../../data/local/checkup_schedule_store.dart';
 import '../../domain/drid/screening_models.dart';
+import '../reminders/checkup_schedule_sheet.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
 
@@ -148,11 +150,12 @@ class ScreeningResultScreen extends ConsumerWidget {
     if (result.kind == 'referral' && result.reason == 'pregnancy') {
       return _buildPregnancyReferral(context, s);
     }
-    return _buildScoredResult(context, s);
+    return _buildScoredResult(context, ref, s);
   }
 
   Widget _buildAlertScreen(BuildContext context, DreamaStrings s) {
     final (title, body, primaryLabel) = switch (result.alertType) {
+      'severe_hypoglycemia' => (s.severeHypoTitle, s.severeHypoBody, s.findHospital),
       'hypoglycemia' => (s.hypoTitle, s.hypoBody, s.hypoConfirmCta),
       'severe_hyperglycemia' => (s.hyperTitle, s.hyperBody, s.findHospital),
       _ => (s.emergencyTitle, s.emergencyBody, s.findHospital),
@@ -232,7 +235,15 @@ class ScreeningResultScreen extends ConsumerWidget {
 
   Widget _buildPregnancyReferral(BuildContext context, DreamaStrings s) {
     return Scaffold(
-      appBar: AppBar(title: Text(s.pregnancyTitle)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.pregnancyTitle)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),
@@ -291,13 +302,21 @@ class ScreeningResultScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildScoredResult(BuildContext context, DreamaStrings s) {
+  Widget _buildScoredResult(BuildContext context, WidgetRef ref, DreamaStrings s) {
     final isProvisional = result.source == 'device';
     final tier = result.tierName ?? 'Low';
     final scoreLabel = result.score != null ? 'Score ${result.score} of 100' : 'Score unavailable';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Your result')),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            const Expanded(child: Text('Your result')),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(DreamaSpacing.s2xl),
@@ -442,8 +461,27 @@ class ScreeningResultScreen extends ConsumerWidget {
               onPressed: onSecondaryAction ?? () => _showDoctorSummarySheet(context, s),
               child: Text(s.shareWithDoctorCta),
             ),
+            const SizedBox(height: DreamaSpacing.sm),
+            OutlinedButton(
+              key: const Key('result_schedule_checkup_button'),
+              onPressed: () {
+                final preset = tier == 'High' || tier == 'Very High'
+                    ? CheckupSchedule.fromPreset(
+                        CheckupPreset.custom,
+                        customValue: 2,
+                        customUnit: CheckupUnit.weeks,
+                        now: ref.read(clockProvider)(),
+                      )
+                    : CheckupSchedule.fromPreset(
+                        CheckupPreset.monthly,
+                        now: ref.read(clockProvider)(),
+                      );
+                showCheckupScheduleSheet(context, ref, initialOverride: preset);
+              },
+              child: Text(s.scheduleSetCta),
+            ),
             const SizedBox(height: DreamaSpacing.lg),
-            DreamaDisclaimerText(s.disclaimer),
+            DreamaDisclaimerText('${s.disclaimer} ${s.adaCutoffNotice}'),
           ],
         ),
       ),

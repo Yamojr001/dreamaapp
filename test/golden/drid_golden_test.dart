@@ -9,7 +9,14 @@ import 'package:dreama_app/domain/drid/scoring_engine.dart';
 import 'package:dreama_app/domain/drid/screening_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _lockedReasons = {'diagnostic_range', 'classic_symptoms', 'sudden_onset', 'symptoms'};
+const _lockedReasons = {
+  'diagnostic_range',
+  'prediabetes_range',
+  'random_high_with_symptoms',
+  'classic_symptoms',
+  'sudden_onset',
+  'symptoms',
+};
 
 Map<String, dynamic> _loadJson(String relative) {
   final root = Platform.environment['DREAMA_CONTRACTS_DIR'] ?? '../dreama-contracts';

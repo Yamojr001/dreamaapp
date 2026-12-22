@@ -4,6 +4,7 @@ import '../../core/theme/dreama_theme.dart';
 import '../../data/models/api_models.dart';
 import '../changes/my_changes_screen.dart';
 import '../changes/share_with_doctor_screen.dart';
+import '../ogtt/ogtt_history_screen.dart';
 import '../screening/screening_result_screen.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
@@ -48,6 +49,15 @@ class HistoryScreen extends ConsumerWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
+              OutlinedButton(
+                key: const Key('history_ogtt_history_button'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const OgttHistoryScreen()),
+                  );
+                },
+                child: Text(s.ogttHistoryTitle),
+              ),
               OutlinedButton(
                 key: const Key('history_my_changes_button'),
                 onPressed: () {

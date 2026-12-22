@@ -10,6 +10,7 @@ import '../screening/screening_result_screen.dart';
 import '../screening/screening_wizard_screen.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
+import 'ogtt_history_screen.dart';
 
 /// Complete 2-hour Oral Glucose Tolerance Test (OGTT) flow (Build Guide Sections 3.5, 4.3, 7.4).
 /// - Persists [drinkStartedAt] in Drift SQLite so closing the app or restarting the phone never loses the countdown.
@@ -378,7 +379,26 @@ class _OgttFlowScreenState extends ConsumerState<OgttFlowScreen> {
     final s = ref.watch(stringsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.ogttCardTitle)),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const DreamaBrandLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: DreamaSpacing.sm),
+            Expanded(child: Text(s.ogttCardTitle)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const Key('ogtt_flow_history_button'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const OgttHistoryScreen()),
+              );
+            },
+            child: Text(s.ogttHistoryTitle),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())

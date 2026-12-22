@@ -44,6 +44,49 @@ class OgttRepository {
     return out;
   }
 
+  Future<List<OgttRecord>> refreshFromServer(String token) async {
+    try {
+      final serverList = await api.listOgtt(token);
+      final localRows = await db.listOgttTests();
+      final byRef = {
+        for (final r in localRows)
+          if (r.serverReferenceId != null) r.serverReferenceId!: r.localId,
+      };
+      for (final rec in serverList) {
+        final localId = byRef[rec.referenceId] ?? rec.localId;
+        await _persistRecord(
+          OgttRecord(
+            localId: localId,
+            referenceId: rec.referenceId,
+            status: rec.status,
+            baselineMgdl: rec.baselineMgdl,
+            baselineOriginalValue: rec.baselineOriginalValue,
+            baselineOriginalUnit: rec.baselineOriginalUnit,
+            baselineSource: rec.baselineSource,
+            baselineCategory: rec.baselineCategory,
+            secondMgdl: rec.secondMgdl,
+            secondOriginalValue: rec.secondOriginalValue,
+            secondOriginalUnit: rec.secondOriginalUnit,
+            secondSource: rec.secondSource,
+            secondCategory: rec.secondCategory,
+            drinkStartedAt: rec.drinkStartedAt,
+            late: rec.late,
+            meterSourced: rec.meterSourced,
+            overallCategory: rec.overallCategory,
+            stopAlertType: rec.stopAlertType,
+            abandonReason: rec.abandonReason,
+            engineVersion: rec.engineVersion,
+            pendingSync: false,
+            createdAt: rec.createdAt,
+          ),
+        );
+      }
+    } catch (_) {
+      // Fall back cleanly to local encrypted Drift cache when offline.
+    }
+    return loadLocalOgttTests();
+  }
+
   Future<OgttRecord> startOgtt({
     required String? token,
     required bool pregnant,
@@ -159,7 +202,7 @@ class OgttRepository {
       baselineSource: source,
     );
     final stopAlert = eval.stop == 'low'
-        ? 'hypoglycemia'
+        ? (mgdl < rules.ruleSet.severeLowAlertMgdl ? 'severe_hypoglycemia' : 'hypoglycemia')
         : (eval.stop == 'high' ? 'severe_hyperglycemia' : null);
 
     final updated = OgttRecord(

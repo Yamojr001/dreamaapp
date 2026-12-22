@@ -53,16 +53,12 @@ class WelcomeScreen extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          const Icon(
-                            Icons.local_hospital_sharp,
-                            color: DreamaColors.duskIndigo,
-                            size: 28,
-                          ),
+                          const DreamaBrandLogo(size: 36, borderRadius: 8),
                           const SizedBox(width: DreamaSpacing.sm),
                           Text(
                             s.appName,
                             style: const TextStyle(
-                              fontSize: 20,
+                              fontSize: 22,
                               fontWeight: FontWeight.w600,
                               color: DreamaColors.ink,
                             ),

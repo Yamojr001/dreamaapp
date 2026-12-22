@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
+import '../changes/change_survey_screen.dart';
 import '../changes/my_changes_screen.dart';
 import '../changes/share_with_doctor_screen.dart';
 import '../monitoring/monitoring_home_screen.dart';
+import '../ogtt/ogtt_history_screen.dart';
+import '../reminders/checkup_schedule_sheet.dart';
 import '../screening/screening_result_screen.dart';
 import '../shared/app_providers.dart';
 import '../shared/dreama_widgets.dart';
@@ -13,10 +16,12 @@ class HomeScreen extends ConsumerWidget {
     super.key,
     required this.onStartScreening,
     required this.onOpenOgtt,
+    this.onOpenOgttHistory,
   });
 
   final VoidCallback onStartScreening;
   final VoidCallback onOpenOgtt;
+  final VoidCallback? onOpenOgttHistory;
 
   String _formatWallTime(DateTime dt) {
     final local = dt.toLocal();
@@ -51,6 +56,44 @@ class HomeScreen extends ConsumerWidget {
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: DreamaColors.ink),
           ),
           const SizedBox(height: DreamaSpacing.lg),
+          if (session.pendingChangeEvent != null) ...[
+            Container(
+              key: const Key('home_pending_change_banner'),
+              padding: const EdgeInsets.all(DreamaSpacing.md),
+              decoration: BoxDecoration(
+                color: DreamaColors.duskIndigoTint,
+                border: Border.all(color: DreamaColors.duskIndigo),
+                borderRadius: BorderRadius.circular(DreamaRadius.standard),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.pendingCheckinTitle,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    s.pendingCheckinBody,
+                    style: const TextStyle(fontSize: 13, color: DreamaColors.mutedText),
+                  ),
+                  const SizedBox(height: DreamaSpacing.sm),
+                  FilledButton(
+                    key: const Key('home_open_change_survey_button'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ChangeSurveyScreen(event: session.pendingChangeEvent!),
+                        ),
+                      );
+                    },
+                    child: Text(s.popupFillSurveyCta),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: DreamaSpacing.md),
+          ],
           if (session.isRulesStale) ...[
             DreamaInfoNotice(message: s.staleRulesWarning, icon: Icons.update_sharp),
             const SizedBox(height: DreamaSpacing.md),
@@ -236,10 +279,68 @@ class HomeScreen extends ConsumerWidget {
                     style: const TextStyle(fontSize: 14, color: DreamaColors.mutedText, height: 1.45),
                   ),
                   const SizedBox(height: DreamaSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const Key('home_open_ogtt_button'),
+                          onPressed: onOpenOgtt,
+                          child: Text(activeOgtt != null ? s.resumeOgttCta : s.startOgttCta),
+                        ),
+                      ),
+                      const SizedBox(width: DreamaSpacing.sm),
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const Key('home_ogtt_history_button'),
+                          onPressed: onOpenOgttHistory ??
+                              () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(builder: (_) => const OgttHistoryScreen()),
+                                );
+                              },
+                          child: Text(s.ogttHistoryTitle),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: DreamaSpacing.lg),
+          // Checkup schedule card (Daily, Weekly, Monthly, or Custom 1..30 Days/Weeks/Months)
+          Card(
+            key: const Key('home_checkup_schedule_card'),
+            child: Padding(
+              padding: const EdgeInsets.all(DreamaSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.event_repeat_sharp, size: 20, color: DreamaColors.duskIndigo),
+                      const SizedBox(width: DreamaSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          s.scheduleTitle,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: DreamaColors.ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: DreamaSpacing.xs),
+                  Text(
+                    session.checkupSchedule.enabled && session.checkupSchedule.nextDueAt != null
+                        ? '${s.scheduleSummaryLabel(session.checkupSchedule.intervalValue, session.checkupSchedule.intervalUnit.name)} · ${formatShortDateTime(session.checkupSchedule.nextDueAt!)}'
+                        : s.scheduleOffLabel,
+                    key: const Key('home_checkup_schedule_summary'),
+                    style: const TextStyle(fontSize: 14, color: DreamaColors.mutedText, height: 1.45),
+                  ),
+                  const SizedBox(height: DreamaSpacing.md),
                   OutlinedButton(
-                    key: const Key('home_open_ogtt_button'),
-                    onPressed: onOpenOgtt,
-                    child: Text(activeOgtt != null ? s.resumeOgttCta : s.startOgttCta),
+                    key: const Key('home_edit_schedule_button'),
+                    onPressed: () => showCheckupScheduleSheet(context, ref),
+                    child: Text(session.checkupSchedule.enabled ? s.scheduleEditCta : s.scheduleSetCta),
                   ),
                 ],
               ),

@@ -26,6 +26,9 @@ class ScoringEngine {
     }
     final gMg = input.glucoseMgdl();
     if (gMg != null) {
+      if (gMg < rules.severeLowAlertMgdl) {
+        return ScreeningResult.alert('severe_hypoglycemia', v, source: source);
+      }
       if (gMg < rules.lowAlertMgdl) {
         return ScreeningResult.alert('hypoglycemia', v, source: source);
       }
@@ -74,6 +77,9 @@ class ScoringEngine {
     // 3. Glucose alerts (whole rounded mg/dL, before pregnancy referral)
     final gMg = input.glucoseMgdl();
     if (gMg != null) {
+      if (gMg < rules.severeLowAlertMgdl) {
+        return ScreeningResult.alert('severe_hypoglycemia', v, source: source);
+      }
       if (gMg < rules.lowAlertMgdl) {
         return ScreeningResult.alert('hypoglycemia', v, source: source);
       }
@@ -106,37 +112,58 @@ class ScoringEngine {
     var tier = score == null ? 0 : rules.tierFor(score);
     final reasons = <String>[];
 
-    // 6. Diagnostic override (regardless of lab age; HbA1c never uncertain)
+    // 6. ADA Glucose & Diagnostic overrides (final tier = higher of DRID tier and override tier)
     final uncertain = input.glucoseUncertain();
     final a1c10 = input.hba1cTenths();
-    final inRange = (gMg != null && gMg >= rules.diagnosticFastingMgdl && !uncertain) ||
-        (a1c10 != null && a1c10 >= rules.diagnosticHba1cTenths) ||
-        (input.ogttOverall == rules.diagnosticOgttOverall);
-
-    if (inRange) {
-      if (tier < rules.diagnosticMinTier) tier = rules.diagnosticMinTier;
-      reasons.add('diagnostic_range');
-    }
-
-    // 7. Symptom escalation
     final c = input.classicSymptoms
         .where((s) => rules.classicSymptomsCatalog.contains(s))
         .toSet()
         .length;
     final k = input.supportingSymptoms.toSet().length;
+    final hasAnySymptoms = c >= 1 || k >= 1;
     String? overrideNextStep;
 
-    if (c >= 2) {
-      if (tier < 2) tier = 2;
-      reasons.add('classic_symptoms');
-      if (input.suddenOnset == true && c >= rules.suddenOnsetMinClassic) {
-        tier = rules.suddenOnsetTier;
+    final inDiagnostic = (gMg != null && gMg >= rules.diagnosticFastingMgdl && !uncertain) ||
+        (a1c10 != null && a1c10 >= rules.diagnosticHba1cTenths) ||
+        (input.ogttOverall == rules.diagnosticOgttOverall);
+    final randomHighSymptoms = gMg != null &&
+        gMg >= rules.randomWithSymptomsMgdl &&
+        input.fasted8h != true &&
+        hasAnySymptoms;
+    final inPrediabetes =
+        (gMg != null && gMg >= rules.fastingElevatedMgdl && gMg < rules.diagnosticFastingMgdl && !uncertain) ||
+            (input.ogttOverall == rules.ogttImpairedOverall);
+
+    if (inDiagnostic) {
+      if (tier < rules.diagnosticMinTier) tier = rules.diagnosticMinTier;
+      reasons.add('diagnostic_range');
+    } else if (randomHighSymptoms) {
+      if (tier < rules.randomWithSymptomsMinTier) tier = rules.randomWithSymptomsMinTier;
+      reasons.add('random_high_with_symptoms');
+      if (input.suddenOnset == true) {
+        tier = rules.randomSuddenOnsetTier;
         reasons.add('sudden_onset');
         overrideNextStep = rules.suddenOnsetNextStepKey;
       }
-    } else if (c == 1 || k >= 2) {
-      tier = (tier + 1).clamp(0, 3);
-      reasons.add('symptoms');
+    } else if (inPrediabetes) {
+      if (tier < rules.fastingElevatedMinTier) tier = rules.fastingElevatedMinTier;
+      reasons.add('prediabetes_range');
+    }
+
+    // 7. Symptom escalation
+    if (!randomHighSymptoms) {
+      if (c >= 2) {
+        if (tier < 2) tier = 2;
+        reasons.add('classic_symptoms');
+        if (input.suddenOnset == true && c >= rules.suddenOnsetMinClassic) {
+          tier = rules.suddenOnsetTier;
+          reasons.add('sudden_onset');
+          overrideNextStep = rules.suddenOnsetNextStepKey;
+        }
+      } else if (c == 1 || k >= 2) {
+        tier = (tier + 1).clamp(0, 3);
+        reasons.add('symptoms');
+      }
     }
 
     // 8. Confidence

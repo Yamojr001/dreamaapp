@@ -147,7 +147,24 @@ class DreamaStrings {
         'low_activity' => _contract('reasons', 'low_activity', 'Low weekly physical activity', 'Ƙarancin motsa jiki a mako'),
         'female_history' => _contract('reasons', 'female_history', 'History of diabetes in pregnancy, a baby over 4 kg, or PCOS', 'Tarihin cutar siga a lokacin ciki, haihuwar jariri sama da kilo 4, ko PCOS'),
         'prior_high_glucose' => _contract('reasons', 'prior_high_glucose', 'Previous high or borderline blood sugar', 'Tsohon tarihin hawan sukarin jini'),
-        'diagnostic_range' => _contract('reasons', 'diagnostic_range', 'Blood sugar or HbA1c in the diabetes range', 'Sukarin jini ko HbA1c yana cikin matakin cutar siga'),
+        'prediabetes_range' => _contract(
+            'reasons',
+            'prediabetes_range',
+            'Elevated blood sugar or impaired OGTT in the prediabetes range (ADA cutoff: 100 mg/dL / 5.6 mmol/L)',
+            'Sukarin jini mai ɗan hawa ko OGTT a matakin kusa da cutar siga (ƙaʼidar ADA: 100 mg/dL / 5.6 mmol/L)',
+          ),
+        'random_high_with_symptoms' => _contract(
+            'reasons',
+            'random_high_with_symptoms',
+            'High random blood sugar (>= 200 mg/dL / 11.1 mmol/L) with symptoms — please confirm at a clinic',
+            'Sukarin jini mai yawa (>= 200 mg/dL / 11.1 mmol/L) tare da alamomi — don Allah ku tabbatar a asibiti',
+          ),
+        'diagnostic_range' => _contract(
+            'reasons',
+            'diagnostic_range',
+            'Blood sugar, HbA1c, or OGTT in the diabetes range — please confirm at a clinic',
+            'Sukarin jini, HbA1c, ko OGTT yana cikin matakin cutar siga — don Allah ku tabbatar a asibiti',
+          ),
         'classic_symptoms' => _contract('reasons', 'classic_symptoms', 'Two or more key diabetes symptoms', 'Alamomin cutar siga guda biyu ko fiye'),
         'sudden_onset' => _contract('reasons', 'sudden_onset', 'Symptoms started suddenly over the last few weeks', "Alamomi sun fara ba zato ba tsammani cikin 'yan makonnin da suka wuce"),
         'symptoms' => _contract('reasons', 'symptoms', 'Reported symptoms raised your risk level', 'Alamomin da aka bayar sun ƙara matakin haɗarin ku'),
@@ -162,12 +179,17 @@ class DreamaStrings {
         'Your answers can be signs of a serious problem. Go to the nearest hospital.',
         'Amsoshin ku na iya zama alamar babbar matsala. Ku tafi asibiti mafi kusa nan take.',
       );
-  String get hypoTitle => _contract('alerts', 'hypoglycemia_title', 'Take fast sugar now.', 'Sha abin zaƙi mai sauri yanzu.');
+  String get hypoTitle => _contract(
+        'alerts',
+        'hypoglycemia_title',
+        'Low blood sugar — treat and recheck.',
+        'Ƙarancin sukarin jini — sha abin zaƙi ka sake gwada.',
+      );
   String get hypoBody => _contract(
         'alerts',
         'hypoglycemia_body',
-        'Your blood sugar is too low. Take 3 to 4 glucose tablets, half a glass of sweet juice, or 1 tablespoon of honey, then recheck in 15 minutes.',
-        "Sukarin jinin ku ya yi ƙasa sosai. Ku sha kwayoyin glucose 3 zuwa 4, rabin kofi na ruwan 'ya'yan itace mai zaƙi, ko cokali 1 na zuma, sannan ku sake gwada bayan mintuna 15.",
+        'Your blood sugar is low (54 to 69 mg/dL / 3.0 to 3.8 mmol/L). Take 3 to 4 glucose tablets, half a glass of sweet juice, or 1 tablespoon of honey, then recheck in 15 minutes.',
+        "Sukarin jinin ku ya yi ƙasa (54 zuwa 69 mg/dL / 3.0 zuwa 3.8 mmol/L). Ku sha kwayoyin glucose 3 zuwa 4, rabin kofi na ruwan 'ya'yan itace mai zaƙi, ko cokali 1 na zuma, sannan ku sake gwada bayan mintuna 15.",
       );
   String get hyperTitle => _contract('alerts', 'severe_hyperglycemia_title', 'Get medical help today.', 'Nemi taimakon likita a yau.');
   String get hyperBody => _contract(
@@ -806,4 +828,109 @@ class DreamaStrings {
   String get verifyAndUnlockCta => _pick('Verify & Unlock', 'Tabbatar kuma buɗe');
   String get sendEmailOtpCta => _pick('Send 6-digit email code', 'Tura lambar tabbatarwa ta imel');
   String get otpSentToAccount => _pick('Code sent to your account email. Enter the 6 digits below.', 'An tura lambar zuwa imel ɗin asusun ku. Shigar da lambobi 6 a ƙasa.');
+
+  // ---------- Full-Form Change Survey & Auto Pop-up + Checkup Schedule (EN + HA) ----------
+  String get surveyFormTitle => _pick('Change check-in survey', 'Fom ɗin tambayoyin canji');
+  String get surveyFormIntro => _pick(
+        'Every section is optional. Select what has been different lately and submit at the bottom — it takes about a minute.',
+        'Kowane sashe na zaɓi ne. Zaɓi abin da ya banbanta kwanan nan sannan ku tura a ƙasa — yana ɗaukar kusan minti ɗaya.',
+      );
+  String get surveySubmitFormCta => _pick('Submit check-in form', 'Aika fom ɗin canji');
+  String get popupFillSurveyCta => _pick('Fill check-in survey', 'Cika fom ɗin canji');
+  String get bookRetestReminderCta => _pick('Schedule a re-test reminder', 'Sanya lokacin tunatarwar sake gwaji');
+  String get doneCta => _pick('Done', 'An gama');
+
+  String get scheduleTitle => _pick('Checkup schedule', 'Tsarin lokacin duba lafiya');
+  String get scheduleSubtitle => _pick(
+        'Set automatic pop-up and notification reminders to check your diabetes risk or blood sugar on your preferred schedule.',
+        'Saita tunatarwa ta atomatik don duba haɗarin cutar siga ko sukarin jini akan lokacin da kuka zaɓa.',
+      );
+  String get scheduleEnableLabel => _pick('Enable checkup reminders', 'Kunna tunatarwar duba lafiya');
+  String get schedulePresetDaily => _pick('Daily', 'Kullum');
+  String get schedulePresetWeekly => _pick('Weekly', 'Mako-mako');
+  String get schedulePresetMonthly => _pick('Monthly', 'Wata-wata');
+  String get schedulePresetCustom => _pick('Custom', 'Na musamman');
+  String get scheduleNumberLabel => _pick('Repeat every (1 to 30)', 'Maimaita kowane (1 zuwa 30)');
+  String get scheduleUnitLabel => _pick('Unit', 'Maʼauni');
+  String get scheduleUnitDays => _pick('Days', 'Kwanaki');
+  String get scheduleUnitWeeks => _pick('Weeks', 'Makonni');
+  String get scheduleUnitMonths => _pick('Months', 'Watanni');
+  String get scheduleTimeLabel => _pick('Reminder time', 'Lokacin tunatarwa');
+  String get scheduleSaveCta => _pick('Save checkup schedule', 'Adana tsarin duba lafiya');
+  String get scheduleEditCta => _pick('Edit schedule', 'Gyara tsarin lokaci');
+  String get scheduleSetCta => _pick('Set checkup schedule', 'Saita tsarin duba lafiya');
+  String get scheduleOffLabel => _pick('No checkup schedule set yet.', 'Ba a saita lokacin duba lafiya tukuna ba.');
+  String get scheduleSavedMsg => _pick('Checkup schedule and reminder saved.', 'An adana tsarin duba lafiya da tunatarwa.');
+  String get scheduleDisabledMsg => _pick('Checkup reminders turned off.', 'An kashe tunatarwar duba lafiya.');
+  String get scheduleDueTitle => _pick('Time for your scheduled checkup', 'Lokacin duba lafiyar ku ya yi');
+  String get scheduleDueBody => _pick(
+        'Stay on top of your health with a quick diabetes risk screening or blood sugar reading.',
+        'Kula da lafiyar ku ta hanyar yin tantancewar cutar siga ko auna sukarin jini yanzu.',
+      );
+  String get scheduleLogSugarCta => _pick('Log blood sugar', 'Rubuta sukarin jini');
+  String get scheduleSnooze1DayCta => _pick('Remind me tomorrow', 'Tuna mini gobe');
+  String get scheduleMarkDoneCta => _pick('Mark done (set next)', 'An yi (saita na gaba)');
+  String get adaCutoffNotice => _contract(
+        'app',
+        'ada_cutoff_notice',
+        'Dreama uses ADA glucose thresholds (fasting prediabetes from 100 mg/dL / 5.6 mmol/L; diabetes range from 126 mg/dL / 7.0 mmol/L). A single reading is not a diagnosis — confirm at a clinic.',
+        'Dreama tana amfani da ƙaʼidar ADA (kusa da cutar siga daga 100 mg/dL / 5.6 mmol/L; matakin cutar siga daga 126 mg/dL / 7.0 mmol/L). Gwaji ɗaya ba ya tabbatar da cutar siga — ku tabbatar a asibiti.',
+      );
+  String get severeHypoTitle => _contract(
+        'alerts',
+        'severe_hypoglycemia_title',
+        'Severe low blood sugar — seek care now.',
+        'Ƙarancin sukarin jini mai tsanani — nemi taimakon likita yanzu.',
+      );
+  String get severeHypoBody => _contract(
+        'alerts',
+        'severe_hypoglycemia_body',
+        'Your blood sugar is dangerously low (below 54 mg/dL / 3.0 mmol/L). If awake and able to swallow, take fast sugar immediately and seek urgent medical care now. Call 112 or go to the nearest hospital.',
+        'Sukarin jinin ku ya yi ƙasa sosai (ƙasa da 54 mg/dL / 3.0 mmol/L). Idan kuna cikin hayyaci, ku sha abin zaƙi nan take kuma ku nemi taimakon gaggawa yanzu. Kira 112 ko tafi asibiti mafi kusa.',
+      );
+  String get ogttHistoryTitle => _pick('OGTT history', 'Tarihin OGTT');
+  String get ogttHistorySubtitle => _pick(
+        'Saved 2-hour Oral Glucose Tolerance Test records (fasting 0 min and 2-hour 120 min readings).',
+        'Tarihin gwaje-gwajen OGTT na saʼoʼi 2 (gwajin farko kafin cin abinci da na bayan saʼoʼi 2).',
+      );
+  String get ogttHistoryActiveTitle => _pick('Active 2-hour OGTT in progress', 'Gwajin OGTT na saʼoʼi 2 yana gudana');
+  String get ogttHistoryEmptyTitle => _pick('No OGTT records saved yet', 'Babu tarihin OGTT tukuna');
+  String get ogttHistoryEmptyBody => _pick(
+        'When you complete a 2-hour glucose drink test, both fasting and 2-hour readings are saved here for your clinic visits.',
+        'Idan kun yi gwajin OGTT na saʼoʼi 2, duka gwaje-gwajen biyu za su adanu a nan domin ziyarar asibiti.',
+      );
+  String ogttStatusLabel(String status) => switch (status) {
+        'completed' => _pick('Completed', 'An kammala'),
+        'waiting' => _pick('2-hour timer running', 'Lokacin jira yana aiki'),
+        'baseline_logged' => _pick('Baseline logged', 'An rubuta gwajin farko'),
+        'stopped' => _pick('Stopped (safety alert)', 'An dakatar (gargaɗin tsaro)'),
+        'abandoned' => _pick('Not completed', 'Ba a kammala ba'),
+        _ => _pick('In progress', 'Yana gudana'),
+      };
+  String get scheduleQuick2Weeks => _pick('2 weeks', 'Makonni 2');
+  String get scheduleQuick4Weeks => _pick('4 weeks', 'Makonni 4');
+
+  String scheduleSummaryLabel(int value, String unitName) {
+    if (isHausa) {
+      final u = switch (unitName) {
+        'days' => value == 1 ? 'kwana 1' : 'kwanaki $value',
+        'weeks' => value == 1 ? 'mako 1' : 'makonni $value',
+        _ => value == 1 ? 'wata 1' : 'watanni $value',
+      };
+      return 'Kowane $u';
+    }
+    if (value == 1) {
+      return switch (unitName) {
+        'days' => 'Daily (every 1 day)',
+        'weeks' => 'Weekly (every 1 week)',
+        _ => 'Monthly (every 1 month)',
+      };
+    }
+    final u = switch (unitName) {
+      'days' => 'days',
+      'weeks' => 'weeks',
+      _ => 'months',
+    };
+    return 'Every $value $u';
+  }
 }

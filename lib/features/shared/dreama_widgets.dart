@@ -2,6 +2,29 @@ import 'package:flutter/material.dart';
 import '../../core/l10n/dreama_strings.dart';
 import '../../core/theme/dreama_theme.dart';
 
+/// Official Dreama brand mark using the bundled Dreama logo asset.
+class DreamaBrandLogo extends StatelessWidget {
+  const DreamaBrandLogo({super.key, this.size = 32, this.borderRadius = 8});
+
+  final double size;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: Image.asset(
+        'assets/images/dreama_icon.png',
+        key: const Key('dreama_brand_logo'),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        semanticLabel: 'Dreama logo',
+      ),
+    );
+  }
+}
+
 /// Flat 1px-bordered selectable option row with >= 48px touch target.
 class DreamaOptionTile extends StatelessWidget {
   const DreamaOptionTile({

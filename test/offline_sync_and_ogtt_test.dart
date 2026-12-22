@@ -624,7 +624,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('ogtt_baseline_input')), '65');
     await scrollAndTap(tester, find.byKey(const Key('ogtt_save_baseline_button')), settle: false);
 
-    expect(find.text('Take fast sugar now.'), findsOneWidget);
+    expect(find.text('Low blood sugar — treat and recheck.'), findsOneWidget);
     expect(notif.scheduledReminders, isEmpty);
 
     await tester.runAsync(() async {

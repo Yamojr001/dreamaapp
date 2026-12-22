@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/dreama_theme.dart';
 import '../history/history_screen.dart';
+import '../monitoring/log_blood_sugar_screen.dart';
 import '../ogtt/ogtt_flow_screen.dart';
+import '../ogtt/ogtt_history_screen.dart';
 import '../profile/profile_screen.dart';
+import '../reminders/checkup_schedule_sheet.dart';
 import '../screening/screening_wizard_screen.dart';
 import '../shared/app_providers.dart';
+import '../shared/dreama_widgets.dart';
 import 'home_screen.dart';
 
 /// Main 4-tab clinical navigation shell (Home, Screen, History, Profile).
@@ -18,13 +22,71 @@ class MainShellScreen extends ConsumerStatefulWidget {
 
 class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _tabIndex = 0;
+  final Set<int> _shownChangeEventIds = <int>{};
+  DateTime? _shownCheckupDueAt;
+  bool _popupInFlight = false;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      ref.read(sessionProvider.notifier).bootstrapSessionData();
+    Future.microtask(() async {
+      await ref.read(sessionProvider.notifier).bootstrapSessionData();
+      if (mounted) _maybeShowAutoPopups(ref.read(sessionProvider));
     });
+  }
+
+  void _maybeShowAutoPopups(DreamaSessionState session) {
+    if (!mounted || _popupInFlight || session.pinLocked) return;
+
+    // 1. Auto pop-up when a sudden change is detected
+    final pendingChange = session.pendingChangeEvent;
+    if (pendingChange != null && !_shownChangeEventIds.contains(pendingChange.id)) {
+      _shownChangeEventIds.add(pendingChange.id);
+      _popupInFlight = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          if (!mounted) return;
+          await showChangeDetectedPopup(context, ref, pendingChange);
+        } finally {
+          _popupInFlight = false;
+        }
+      });
+      return;
+    }
+
+    // 2. Auto pop-up when a scheduled checkup reminder is due
+    final now = ref.read(clockProvider)();
+    final sched = session.checkupSchedule;
+    if (sched.isDue(now) && _shownCheckupDueAt != sched.nextDueAt) {
+      _shownCheckupDueAt = sched.nextDueAt;
+      _popupInFlight = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          if (!mounted) return;
+          await showCheckupDuePopup(
+            context,
+            ref,
+            sched,
+            onStartScreening: _openScreeningWizard,
+            onLogBloodSugar: _openLogBloodSugar,
+          );
+        } finally {
+          _popupInFlight = false;
+        }
+      });
+    }
+  }
+
+  void _openLogBloodSugar() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const LogBloodSugarScreen()),
+    );
+  }
+
+  void _openOgttHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const OgttHistoryScreen()),
+    );
   }
 
   void _openScreeningWizard() {
@@ -55,8 +117,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
 
+    ref.listen<DreamaSessionState>(sessionProvider, (prev, next) {
+      _maybeShowAutoPopups(next);
+    });
+
     final body = switch (_tabIndex) {
-      0 => HomeScreen(onStartScreening: _openScreeningWizard, onOpenOgtt: _openOgttFlow),
+      0 => HomeScreen(
+          onStartScreening: _openScreeningWizard,
+          onOpenOgtt: _openOgttFlow,
+          onOpenOgttHistory: _openOgttHistory,
+        ),
       1 => _ScreenLauncherTab(onStartScreening: _openScreeningWizard),
       2 => HistoryScreen(onStartScreening: _openScreeningWizard),
       _ => const ProfileScreen(),
@@ -66,7 +136,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.local_hospital_sharp, color: DreamaColors.duskIndigo, size: 22),
+            const DreamaBrandLogo(size: 28, borderRadius: 6),
             const SizedBox(width: DreamaSpacing.sm),
             Text(
               s.appName,
