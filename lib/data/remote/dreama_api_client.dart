@@ -132,7 +132,7 @@ class DioDreamaApiClient implements DreamaApi {
                 baseUrl: baseUrl ??
                     const String.fromEnvironment(
                       'API_BASE_URL',
-                      defaultValue: 'http://127.0.0.1:8000/v1',
+                      defaultValue: 'https://dreama.phronixai.app/v1',
                     ),
                 connectTimeout: const Duration(seconds: 12),
                 receiveTimeout: const Duration(seconds: 15),
